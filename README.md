@@ -15,7 +15,7 @@ Transformation/
 │   └── transformation_cv.{h,cpp}   OpenCV 实现
 ├── demo/                           使用示例 TransformationDemo
 │   └── main.cpp
-├── tests/                          回归测试 TransformationTest（10021 条断言）
+├── tests/                          回归测试 TransformationTest（144 组断言 + 9900 次循环迭代）
 │   ├── transformation_test.cpp
 │   └── README.md                   用例清单与约定说明
 └── build/                          构建产物（CMake 生成，已被 .gitignore 忽略）

@@ -15,6 +15,7 @@
 
 #include <iostream>
 #include <iomanip>
+#include <sstream>
 #include <random>
 #include <cmath>
 #include <algorithm>
@@ -26,6 +27,7 @@ namespace
 {
 	int g_checked = 0;
 	int g_failed = 0;
+	int g_iterations = 0;		// 循环内断言累计执行的迭代次数
 
 	void check(bool condition, const char* expr, int line)
 	{
@@ -36,6 +38,53 @@ namespace
 			std::cout << "  [FAIL] 第 " << line << " 行: " << expr << std::endl;
 		}
 	}
+	/// <summary>
+	/// 循环内断言的聚合器
+	/// 直接在循环里 CHECK 会刷出上千条重复输出，失败时反而难定位；
+	/// 这里把每次迭代的结果累计起来，循环结束后只上报一次，
+	/// 并给出失败次数与首次失败的迭代序号。
+	/// </summary>
+	class CLoopCheck
+	{
+	public:
+		explicit CLoopCheck(const char* name) : name_(name) {}
+
+		/// 记录一次迭代的结果
+		void record(bool ok, int iteration)
+		{
+			++g_iterations;
+			++recorded_;
+			if (!ok)
+			{
+				if (failed_ == 0)
+				{
+					firstFailedIteration_ = iteration;
+				}
+				++failed_;
+			}
+		}
+
+		/// 循环结束后统一上报（由 CHECK_LOOP 调用）
+		void report(int line)
+		{
+			++g_checked;
+			if (failed_ == 0)
+			{
+				return;
+			}
+
+			++g_failed;
+			std::cout << "  [FAIL] 第 " << line << " 行: " << name_
+				<< "  ->  " << failed_ << " / " << recorded_ << " 次失败，"
+				<< "首次失败在第 " << firstFailedIteration_ << " 次迭代" << std::endl;
+		}
+
+	private:
+		const char* name_;
+		int recorded_ = 0;
+		int failed_ = 0;
+		int firstFailedIteration_ = -1;
+	};
 
 	void section(const char* title)
 	{
@@ -67,6 +116,7 @@ namespace
 }
 
 #define CHECK(cond) check((cond), #cond, __LINE__)
+#define CHECK_LOOP(loopCheck) (loopCheck).report(__LINE__)
 
 // ===========================================================================
 // 容差常量
@@ -202,6 +252,9 @@ static void test_eg_rodrigues_near_pi()
 	section("EG: Rodrigues 近 pi");
 
 	// 普通分支：离 pi 足够远，轴向与角度都应准确
+	CLoopCheck okCheck("普通分支：Rodrigues 逆变换应全部成功");
+	CLoopCheck finiteCheck("普通分支：结果不应出现 NaN");
+
 	double maxErr = 0.0;
 	for (int i = 0; i < 1000; ++i)
 	{
@@ -210,17 +263,28 @@ static void test_eg_rodrigues_near_pi()
 		Eigen::Matrix3d rotMat = CTransformation_EG::rotRadian2Matrix_Rodrigues(rotVec.x(), rotVec.y(), rotVec.z());
 
 		Eigen::Vector3d back;
-		CHECK(CTransformation_EG::rotMatrix2RotRadian_Rodrigues(rotMat, back));
-		CHECK(!back.hasNaN());
+		const bool ok = CTransformation_EG::rotMatrix2RotRadian_Rodrigues(rotMat, back);
+		okCheck.record(ok, i);
+		if (!ok)
+		{
+			continue;			// 失败时输出为零向量，重建无意义
+		}
+
+		finiteCheck.record(!back.hasNaN(), i);
 
 		Eigen::Matrix3d rebuild = CTransformation_EG::rotRadian2Matrix_Rodrigues(back.x(), back.y(), back.z());
 		maxErr = std::max(maxErr, (rebuild - rotMat).norm());
 	}
+	CHECK_LOOP(okCheck);
+	CHECK_LOOP(finiteCheck);
 	info("矩阵重建误差(普通分支)", maxErr);
 	CHECK(maxErr < 1e-9);
 
 	// 特殊分支：与 pi 的差值小于 BRANCH_NEAR_PI
 	// 注意：R + I = 2*k*k^T 对 k 与 -k 不可区分，因此轴向符号二义，此处只要求矩阵可重建
+	CLoopCheck piOkCheck("pi 分支：Rodrigues 逆变换应全部成功");
+	CLoopCheck piFiniteCheck("pi 分支：结果不应出现 NaN");
+
 	double maxErrPi = 0.0;
 	for (int i = 0; i < 1000; ++i)
 	{
@@ -229,12 +293,20 @@ static void test_eg_rodrigues_near_pi()
 		Eigen::Matrix3d rotMat = CTransformation_EG::rotRadian2Matrix_Rodrigues(rotVec.x(), rotVec.y(), rotVec.z());
 
 		Eigen::Vector3d back;
-		CHECK(CTransformation_EG::rotMatrix2RotRadian_Rodrigues(rotMat, back));
-		CHECK(!back.hasNaN());
+		const bool ok = CTransformation_EG::rotMatrix2RotRadian_Rodrigues(rotMat, back);
+		piOkCheck.record(ok, i);
+		if (!ok)
+		{
+			continue;
+		}
+
+		piFiniteCheck.record(!back.hasNaN(), i);
 
 		Eigen::Matrix3d rebuild = CTransformation_EG::rotRadian2Matrix_Rodrigues(back.x(), back.y(), back.z());
 		maxErrPi = std::max(maxErrPi, (rebuild - rotMat).norm());
 	}
+	CHECK_LOOP(piOkCheck);
+	CHECK_LOOP(piFiniteCheck);
 	info("矩阵重建误差(pi 分支)", maxErrPi);
 	CHECK(maxErrPi < 1e-5);
 }
@@ -637,6 +709,9 @@ static void test_near_pi_axis_sign()
 {
 	section("EG/CV: 近 pi 的轴向符号固定（回归）");
 
+	CLoopCheck egOkCheck("EG: 近 pi 用例的逆变换应全部成功");
+	CLoopCheck cvOkCheck("CV: 近 pi 用例的逆变换应全部成功");
+
 	int egBadSign = 0;
 	int cvBadSign = 0;
 	int mismatch = 0;
@@ -649,7 +724,12 @@ static void test_near_pi_axis_sign()
 		const Eigen::Matrix3d rotMat = CTransformation_EG::rotRadian2Matrix_Rodrigues(theta * axis.x(), theta * axis.y(), theta * axis.z());
 
 		Eigen::Vector3d egVec;
-		CHECK(CTransformation_EG::rotMatrix2RotRadian_Rodrigues(rotMat, egVec));
+		const bool egOk = CTransformation_EG::rotMatrix2RotRadian_Rodrigues(rotMat, egVec);
+		egOkCheck.record(egOk, i);
+		if (!egOk)
+		{
+			continue;
+		}
 
 		// 约定：绝对值最大的分量为正
 		int pivot = 0;
@@ -679,7 +759,12 @@ static void test_near_pi_axis_sign()
 		}
 
 		cv::Vec3d cvVec;
-		CHECK(CTransformation_CV::rotMatrix2RotRadian_Rodrigues(rotMatCv3, cvVec));
+		const bool cvOk = CTransformation_CV::rotMatrix2RotRadian_Rodrigues(rotMatCv3, cvVec);
+		cvOkCheck.record(cvOk, i);
+		if (!cvOk)
+		{
+			continue;
+		}
 
 		int pivotCv = 0;
 		for (int k = 1; k < 3; ++k)
@@ -701,6 +786,8 @@ static void test_near_pi_axis_sign()
 		}
 	}
 
+	CHECK_LOOP(egOkCheck);
+	CHECK_LOOP(cvOkCheck);
 	info("矩阵重建最大误差", maxRebuildErr);
 	CHECK(maxRebuildErr < 1e-5);
 	CHECK(egBadSign == 0);
@@ -735,6 +822,11 @@ static void test_inverse()
 {
 	section("EG/CV: 齐次矩阵求逆与位姿求逆");
 
+	CLoopCheck egInvCheck("EG: invHmMatrix 应全部成功");
+	CLoopCheck egInvPoseCheck("EG: invPose 应全部成功");
+	CLoopCheck cvInvCheck("CV: invHmMatrix 应全部成功");
+	CLoopCheck cvInvPoseCheck("CV: invPose 应全部成功");
+
 	double maxErr = 0.0;
 	for (int i = 0; i < 500; ++i)
 	{
@@ -744,32 +836,62 @@ static void test_inverse()
 		const Eigen::Matrix4d egMatrix = CTransformation_EG::pose2HmMatrix(pose);
 
 		Eigen::Matrix4d egInv;
-		CHECK(CTransformation_EG::invHmMatrix(egMatrix, egInv));
+		const bool egOk = CTransformation_EG::invHmMatrix(egMatrix, egInv);
+		egInvCheck.record(egOk, i);
+		if (!egOk)
+		{
+			continue;
+		}
+
 		maxErr = std::max(maxErr, (egInv * egMatrix - Eigen::Matrix4d::Identity()).norm());
 		maxErr = std::max(maxErr, (egInv - egMatrix.inverse()).norm());
 
 		// 位姿级求逆应与矩阵级一致
 		S_POSE egInvPose;
-		CHECK(CTransformation_EG::invPose(pose, egInvPose));
+		const bool egPoseOk = CTransformation_EG::invPose(pose, egInvPose);
+		egInvPoseCheck.record(egPoseOk, i);
+		if (!egPoseOk)
+		{
+			continue;
+		}
+
 		maxErr = std::max(maxErr, (CTransformation_EG::pose2HmMatrix(egInvPose) - egInv).norm());
 
 		// 逆两次回到原位姿
 		S_POSE backPose;
-		CHECK(CTransformation_EG::invPose(egInvPose, backPose));
-		maxErr = std::max(maxErr, maxAbsDiff(backPose, pose));
+		const bool backOk = CTransformation_EG::invPose(egInvPose, backPose);
+		egInvPoseCheck.record(backOk, i);
+		if (backOk)
+		{
+			maxErr = std::max(maxErr, maxAbsDiff(backPose, pose));
+		}
 
 		// OpenCV 侧
 		const cv::Mat cvMatrix = CTransformation_CV::pose2HmMatrix(pose);
 		cv::Mat cvInv;
-		CHECK(CTransformation_CV::invHmMatrix(cvMatrix, cvInv));
+		const bool cvOk = CTransformation_CV::invHmMatrix(cvMatrix, cvInv);
+		cvInvCheck.record(cvOk, i);
+		if (!cvOk)
+		{
+			continue;
+		}
+
 		maxErr = std::max(maxErr, cv::norm(cvInv * cvMatrix - cv::Mat::eye(4, 4, CV_64F)));
 		maxErr = std::max(maxErr, cv::norm(cvInv - eigenToCvMat4(egInv)));
 
 		S_POSE cvInvPose;
-		CHECK(CTransformation_CV::invPose(pose, cvInvPose));
-		maxErr = std::max(maxErr, maxAbsDiff(cvInvPose, egInvPose));
+		const bool cvPoseOk = CTransformation_CV::invPose(pose, cvInvPose);
+		cvInvPoseCheck.record(cvPoseOk, i);
+		if (cvPoseOk)
+		{
+			maxErr = std::max(maxErr, maxAbsDiff(cvInvPose, egInvPose));
+		}
 	}
 
+	CHECK_LOOP(egInvCheck);
+	CHECK_LOOP(egInvPoseCheck);
+	CHECK_LOOP(cvInvCheck);
+	CHECK_LOOP(cvInvPoseCheck);
 	info("最大误差", maxErr);
 	CHECK(maxErr < 1e-8);
 
@@ -794,6 +916,11 @@ static void test_compose()
 {
 	section("EG/CV: 齐次矩阵复合与位姿复合");
 
+	CLoopCheck egComposeCheck("EG: composeHmMatrix 应全部成功");
+	CLoopCheck egComposePoseCheck("EG: composePose / invPose 应全部成功");
+	CLoopCheck cvComposeCheck("CV: composeHmMatrix 应全部成功");
+	CLoopCheck cvComposePoseCheck("CV: composePose 应全部成功");
+
 	double maxErr = 0.0;
 	for (int i = 0; i < 300; ++i)
 	{
@@ -806,33 +933,67 @@ static void test_compose()
 		const Eigen::Matrix4d egB = CTransformation_EG::pose2HmMatrix(b);
 
 		Eigen::Matrix4d egComposed;
-		CHECK(CTransformation_EG::composeHmMatrix(egA, egB, egComposed));
+		const bool egOk = CTransformation_EG::composeHmMatrix(egA, egB, egComposed);
+		egComposeCheck.record(egOk, i);
+		if (!egOk)
+		{
+			continue;
+		}
+
 		maxErr = std::max(maxErr, (egComposed - egA * egB).norm());
 
 		// 位姿级复合应与矩阵级复合一致
 		S_POSE egComposedPose;
-		CHECK(CTransformation_EG::composePose(a, b, egComposedPose));
+		const bool egPoseOk = CTransformation_EG::composePose(a, b, egComposedPose);
+		egComposePoseCheck.record(egPoseOk, i);
+		if (!egPoseOk)
+		{
+			continue;
+		}
+
 		maxErr = std::max(maxErr, (CTransformation_EG::pose2HmMatrix(egComposedPose) - egComposed).norm());
 
 		// a * a^-1 = I
 		S_POSE aInv;
-		CHECK(CTransformation_EG::invPose(a, aInv));
-		S_POSE identityPose;
-		CHECK(CTransformation_EG::composePose(a, aInv, identityPose));
-		maxErr = std::max(maxErr, (CTransformation_EG::pose2HmMatrix(identityPose) - Eigen::Matrix4d::Identity()).norm());
+		const bool aInvOk = CTransformation_EG::invPose(a, aInv);
+		egComposePoseCheck.record(aInvOk, i);
+		if (aInvOk)
+		{
+			S_POSE identityPose;
+			const bool identityOk = CTransformation_EG::composePose(a, aInv, identityPose);
+			egComposePoseCheck.record(identityOk, i);
+			if (identityOk)
+			{
+				maxErr = std::max(maxErr, (CTransformation_EG::pose2HmMatrix(identityPose) - Eigen::Matrix4d::Identity()).norm());
+			}
+		}
 
 		// OpenCV 侧
 		const cv::Mat cvA = CTransformation_CV::pose2HmMatrix(a);
 		const cv::Mat cvB = CTransformation_CV::pose2HmMatrix(b);
 		cv::Mat cvComposed;
-		CHECK(CTransformation_CV::composeHmMatrix(cvA, cvB, cvComposed));
+		const bool cvOk = CTransformation_CV::composeHmMatrix(cvA, cvB, cvComposed);
+		cvComposeCheck.record(cvOk, i);
+		if (!cvOk)
+		{
+			continue;
+		}
+
 		maxErr = std::max(maxErr, cv::norm(cvComposed - eigenToCvMat4(egComposed)));
 
 		S_POSE cvComposedPose;
-		CHECK(CTransformation_CV::composePose(a, b, cvComposedPose));
-		maxErr = std::max(maxErr, maxAbsDiff(cvComposedPose, egComposedPose));
+		const bool cvPoseOk = CTransformation_CV::composePose(a, b, cvComposedPose);
+		cvComposePoseCheck.record(cvPoseOk, i);
+		if (cvPoseOk)
+		{
+			maxErr = std::max(maxErr, maxAbsDiff(cvComposedPose, egComposedPose));
+		}
 	}
 
+	CHECK_LOOP(egComposeCheck);
+	CHECK_LOOP(egComposePoseCheck);
+	CHECK_LOOP(cvComposeCheck);
+	CHECK_LOOP(cvComposePoseCheck);
 	info("最大误差", maxErr);
 	CHECK(maxErr < 1e-8);
 
@@ -880,6 +1041,9 @@ static void test_interpolate()
 	CHECK(std::abs(out.X - 200.0) < 1e-9);
 
 	// 随机一致性：与"相对旋转按比例缩放"的定义吻合，且 EG 与 CV 结果一致
+	CLoopCheck egCheck("EG: interpolatePose 应全部成功");
+	CLoopCheck cvCheck("CV: interpolatePose 应全部成功");
+
 	double maxRotErr = 0.0;
 	double maxPosErr = 0.0;
 	double maxCrossErr = 0.0;
@@ -909,17 +1073,28 @@ static void test_interpolate()
 		const Eigen::Vector3d expectedPos = (1.0 - t) * aMatrix.block<3, 1>(0, 3) + t * bMatrix.block<3, 1>(0, 3);
 
 		S_POSE egOut;
-		CHECK(CTransformation_EG::interpolatePose(a, b, t, egOut));
+		const bool egOk = CTransformation_EG::interpolatePose(a, b, t, egOut);
+		egCheck.record(egOk, i);
+		if (!egOk)
+		{
+			continue;
+		}
 
 		const Eigen::Matrix4d egMatrix = CTransformation_EG::pose2HmMatrix(egOut);
 		maxRotErr = std::max(maxRotErr, (egMatrix.block<3, 3>(0, 0) - expectedRot).norm());
 		maxPosErr = std::max(maxPosErr, (egMatrix.block<3, 1>(0, 3) - expectedPos).norm());
 
 		S_POSE cvOut;
-		CHECK(CTransformation_CV::interpolatePose(a, b, t, cvOut));
-		maxCrossErr = std::max(maxCrossErr, maxAbsDiff(cvOut, egOut));
+		const bool cvOk = CTransformation_CV::interpolatePose(a, b, t, cvOut);
+		cvCheck.record(cvOk, i);
+		if (cvOk)
+		{
+			maxCrossErr = std::max(maxCrossErr, maxAbsDiff(cvOut, egOut));
+		}
 	}
 
+	CHECK_LOOP(egCheck);
+	CHECK_LOOP(cvCheck);
 	info("相对期望旋转最大误差", maxRotErr);
 	info("相对期望平移最大误差", maxPosErr);
 	info("EG 与 CV 最大差异", maxCrossErr);
@@ -928,6 +1103,36 @@ static void test_interpolate()
 	CHECK(maxCrossErr < 1e-6);
 	CHECK(skipped <= 3);
 }
+
+// ===========================================================================
+// S_POSE 的比较与输出算子
+// ===========================================================================
+static void test_pose_operators()
+{
+	section("S_POSE: 比较与输出算子");
+
+	const S_POSE a(1.0, 2.0, 3.0, 10.0, 20.0, 30.0);
+	const S_POSE b(1.0, 2.0, 3.0, 10.0, 20.0, 30.0);
+	S_POSE c = a;
+
+	CHECK(a == b);
+	CHECK(!(a != b));
+	CHECK(a == c);
+
+	// 逐分量精确比较：极小的差异也应判定为不相等
+	c.Rz += 1e-9;
+	CHECK(a != c);
+	CHECK(!(a == c));
+
+	// 默认构造的位姿应与全零位姿相等
+	CHECK(S_POSE() == S_POSE(0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+
+	// 输出算子：格式固定为 [X, Y, Z | Rx, Ry, Rz]
+	std::ostringstream stream;
+	stream << a;
+	CHECK(stream.str() == "[1, 2, 3 | 10, 20, 30]");
+}
+
 // ===========================================================================
 int main()
 {
@@ -935,6 +1140,7 @@ int main()
 	std::cout << "================ 位姿变换回归测试 ================" << std::endl;
 
 	test_tolerance_constants();
+	test_pose_operators();
 
 	test_eg_angle_unit();
 	test_eg_euler_roundtrip(E_ROTATION_SEQUENCE::E_SEQ_XYZ, "EG: XYZ 欧拉角往返");
@@ -965,7 +1171,8 @@ int main()
 	test_interpolate();
 
 	std::cout << std::endl << "================ 测试结果 ================" << std::endl;
-	std::cout << "  用例总数: " << g_checked << std::endl;
+	std::cout << "  断言组数: " << g_checked << " 组" << std::endl;
+	std::cout << "  循环内迭代校验: " << g_iterations << " 次" << std::endl;
 	std::cout << "  失败个数: " << g_failed << std::endl;
 
 	if (g_failed == 0)

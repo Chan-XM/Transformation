@@ -16,16 +16,6 @@
 #include "transformation_eg.h"
 #include "transformation_cv.h"
 
-namespace
-{
-	void printPose(const char* name, const S_POSE& pose)
-	{
-		std::cout << "  " << name << " = ["
-			<< pose.X << ", " << pose.Y << ", " << pose.Z << " | "
-			<< pose.Rx << ", " << pose.Ry << ", " << pose.Rz << "]" << std::endl;
-	}
-}
-
 int main()
 {
 	std::cout << std::fixed << std::setprecision(4);
@@ -36,7 +26,7 @@ int main()
 	std::cout << "== 1) 位姿 -> 齐次矩阵 -> 位姿 ==" << std::endl;
 
 	const S_POSE pose(300.0, 734.0, 856.0, -2.1, 1.56, 0.59);
-	printPose("输入位姿", pose);
+	std::cout << "  输入位姿 = " << pose << std::endl;
 
 	const Eigen::Matrix4d egMatrix = CTransformation_EG::pose2HmMatrix(pose);
 	std::cout << "  Eigen 齐次矩阵:" << std::endl << egMatrix << std::endl;
@@ -45,14 +35,14 @@ int main()
 	S_POSE restoredPose;		// S_POSE 默认构造为零位姿，便于作为输出参数
 	if (CTransformation_EG::hmMatrix2Pose(egMatrix, restoredPose))
 	{
-		printPose("Eigen 还原位姿", restoredPose);
+		std::cout << "  Eigen 还原位姿 = " << restoredPose << std::endl;
 	}
 
 	const cv::Mat cvMatrix = CTransformation_CV::pose2HmMatrix(pose);
 	S_POSE cvRestoredPose;
 	if (CTransformation_CV::hmMatrix2Pose(cvMatrix, cvRestoredPose))
 	{
-		printPose("OpenCV 还原位姿", cvRestoredPose);
+		std::cout << "  OpenCV 还原位姿 = " << cvRestoredPose << std::endl;
 	}
 
 	// =======================================================================
@@ -107,7 +97,7 @@ int main()
 	S_POSE handEyePose;
 	if (CTransformation_EG::hmMatrix2Pose(handEyeMatrix, handEyePose, E_ROTATION_SEQUENCE::E_SEQ_ZYX))
 	{
-		printPose("手眼位姿（ZYX）", handEyePose);
+		std::cout << "  手眼位姿（ZYX） = " << handEyePose << std::endl;
 	}
 
 	// =======================================================================
@@ -130,7 +120,7 @@ int main()
 	S_POSE baseToCam;
 	if (CTransformation_EG::composePose(baseToTcp, tcpToCam, baseToCam))
 	{
-		printPose("base->cam（复合）", baseToCam);
+		std::cout << "  base->cam（复合） = " << baseToCam << std::endl;
 	}
 
 	// 5.3 插值：旋转走最短路径、平移线性；t 超出 [0,1] 表示外插

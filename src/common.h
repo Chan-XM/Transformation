@@ -2,6 +2,7 @@
 #define COMMON_H
 
 #include <cmath>
+#include <ostream>
 
 // 圆周率：用字面量而不是 std::acos(-1)。
 // 好处是可用于常量表达式，也不必依赖 <cmath> 里一定出现 std::acos；
@@ -78,5 +79,32 @@ public:
 	double X;	double Y;	double Z;
 	double Rx;	double Ry;	double Rz;
 };
+/// <summary>
+/// 位姿相等：逐分量比较
+/// 注意：这里是浮点精确比较，不引入容差；需要容差请调用方自行比较
+/// </summary>
+inline bool operator==(const S_POSE& lhs, const S_POSE& rhs)
+{
+	return lhs.X == rhs.X && lhs.Y == rhs.Y && lhs.Z == rhs.Z
+		&& lhs.Rx == rhs.Rx && lhs.Ry == rhs.Ry && lhs.Rz == rhs.Rz;
+}
+
+/// <summary>
+/// 位姿不等
+/// </summary>
+inline bool operator!=(const S_POSE& lhs, const S_POSE& rhs)
+{
+	return !(lhs == rhs);
+}
+
+/// <summary>
+/// 位姿输出，格式为 [X, Y, Z | Rx, Ry, Rz]，便于日志与断言输出
+/// </summary>
+inline std::ostream& operator<<(std::ostream& out, const S_POSE& pose)
+{
+	out << "[" << pose.X << ", " << pose.Y << ", " << pose.Z
+		<< " | " << pose.Rx << ", " << pose.Ry << ", " << pose.Rz << "]";
+	return out;
+}
 
 #endif // !COMMON_H
