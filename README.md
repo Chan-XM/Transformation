@@ -5,18 +5,33 @@
 
 ## 旋转序列
 
-`E_ROTATION_SEQUENCE` 定义了 12 种旋转顺序。角度一律按**顺序位置**解释：
-`theta1` 绕序列第 1 个轴、`theta2` 第 2 个、`theta3` 第 3 个，且三次旋转都绕**固定坐标系**中的轴进行，
-因此 `R = Rc(theta3) · Rb(theta2) · Ra(theta1)`。
+`E_ROTATION_SEQUENCE` 共 **24 种**：12 种轴顺序 × 2 种参考系。角度一律按**顺序位置**解释：
+`theta1` 绕第 1 个轴、`theta2` 第 2 个、`theta3` 第 3 个。
+
+| 参考系 | 枚举前缀 | 旋转轴 | 合成 |
+| --- | --- | --- | --- |
+| 固定角（外旋） | `E_SEQ_FIX_***` | 绕**固定坐标系**的轴 | `R = Rc(theta3) · Rb(theta2) · Ra(theta1)` |
+| 欧拉角（内旋） | `E_SEQ_EULER_***` | 绕**自身（动）坐标系**的轴 | `R = Ra(theta1) · Rb(theta2) · Rc(theta3)` |
+
+每种参考系下都有 12 种轴顺序，分两族：
 
 | 类型 | 序列 | 说明 |
 | --- | --- | --- |
-| Tait-Bryan（6 种） | XYZ、XZY、YXZ、YZX、ZXY、ZYX | 三个轴互不相同；等价于反序的内旋欧拉角（如 XYZ ≡ Z-Y-X 欧拉角） |
+| Tait-Bryan（6 种） | XYZ、XZY、YXZ、YZX、ZXY、ZYX | 三个轴互不相同 |
 | Proper Euler（6 种） | XYX、XZX、YXY、YZY、ZXZ、ZYZ | 首尾同轴；`theta1` 与 `theta3` 绕同一个轴 |
 
-因为参数按顺序位置解释，`S_POSE` 的 `Rx / Ry / Rz` 含义随序列变化：默认序列 XYZ 下依次是绕
-X / Y / Z 轴的转角，换成 ZYX 时则依次是绕 Z / Y / X 轴的转角。万向锁位置也随类型不同：
-Tait-Bryan 在 `theta2 = ±90°`，Proper Euler 在 `theta2 = 0° / 180°`。
+**两种参考系一一对应**：欧拉角 `ABC` 等价于固定角 `CBA`，且角度顺序相反
+
+```
+E_SEQ_EULER_ABC(t1, t2, t3) ≡ E_SEQ_FIX_CBA(t3, t2, t1)
+```
+
+例如 **Z-Y-X 欧拉角 ≡ X-Y-Z 固定角**。底层实现正是利用这一点：欧拉角只需把序列与角度同时反过来，
+即可完整复用固定角的公式（换算由 `equivalentFixedSequence()` 完成，两套实现共用）。
+
+因为参数按顺序位置解释，`S_POSE` 的 `Rx / Ry / Rz` 含义随序列变化：默认序列（`E_SEQ_FIX_XYZ`）下
+依次是绕 X / Y / Z 轴的转角。万向锁位置随类型不同：Tait-Bryan 在 `theta2 = ±90°`，
+Proper Euler 在 `theta2 = 0° / 180°`。
 
 > 实现方式：正向按序列查表相乘；反向不逐个序列写公式，而是用带符号置换把任意序列**共轭**到
 > 两个规范序列（Tait-Bryan → XYZ，Proper Euler → ZXZ）再复用同一套反解，万向锁判断也随之复用。
@@ -33,7 +48,7 @@ Transformation/
 │   └── transformation_cv.{h,cpp}   OpenCV 实现
 ├── demo/                           使用示例 TransformationDemo
 │   └── main.cpp
-├── tests/                          回归测试 TransformationTest（232 组断言 + 19500 次循环迭代）
+├── tests/                          回归测试 TransformationTest（365 组断言 + 29100 次循环迭代）
 │   ├── transformation_test.cpp
 │   └── README.md                   用例清单与约定说明
 └── build/                          构建产物（CMake 生成，已被 .gitignore 忽略）

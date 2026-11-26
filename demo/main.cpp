@@ -46,20 +46,27 @@ int main()
 	}
 
 	// =======================================================================
-	// 2) 旋转角 <-> 旋转矩阵（12 种旋转序列）
+	// 2) 旋转角 <-> 旋转矩阵（24 种旋转序列：固定角 12 + 欧拉角 12）
 	// 角度按顺序位置解释：theta1 绕序列第 1 个轴，theta2 第 2 个，theta3 第 3 个
 	// =======================================================================
-	std::cout << std::endl << "== 2) 旋转角 <-> 旋转矩阵（12 种序列）==" << std::endl;
-	std::cout << "  theta1=30, theta2=45, theta3=60（度），固定角坐标系" << std::endl;
+	std::cout << std::endl << "== 2) 旋转角 <-> 旋转矩阵（24 种序列）==" << std::endl;
+	std::cout << "  theta1=30, theta2=45, theta3=60（度）" << std::endl;
+	std::cout << "  FIX = 固定角（外旋，绕固定坐标系的轴）；EULER = 欧拉角（内旋，绕自身坐标系的轴）" << std::endl;
 
 	const E_ROTATION_SEQUENCE sequences[] =
 	{
-		E_ROTATION_SEQUENCE::E_SEQ_XYZ, E_ROTATION_SEQUENCE::E_SEQ_XZY,
-		E_ROTATION_SEQUENCE::E_SEQ_YXZ, E_ROTATION_SEQUENCE::E_SEQ_YZX,
-		E_ROTATION_SEQUENCE::E_SEQ_ZXY, E_ROTATION_SEQUENCE::E_SEQ_ZYX,
-		E_ROTATION_SEQUENCE::E_SEQ_XYX, E_ROTATION_SEQUENCE::E_SEQ_XZX,
-		E_ROTATION_SEQUENCE::E_SEQ_YXY, E_ROTATION_SEQUENCE::E_SEQ_YZY,
-		E_ROTATION_SEQUENCE::E_SEQ_ZXZ, E_ROTATION_SEQUENCE::E_SEQ_ZYZ
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ, E_ROTATION_SEQUENCE::E_SEQ_FIX_XZY,
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_YXZ, E_ROTATION_SEQUENCE::E_SEQ_FIX_YZX,
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXY, E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX,
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_XYX, E_ROTATION_SEQUENCE::E_SEQ_FIX_XZX,
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_YXY, E_ROTATION_SEQUENCE::E_SEQ_FIX_YZY,
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXZ, E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYZ,
+		E_ROTATION_SEQUENCE::E_SEQ_EULER_XYZ, E_ROTATION_SEQUENCE::E_SEQ_EULER_XZY,
+		E_ROTATION_SEQUENCE::E_SEQ_EULER_YXZ, E_ROTATION_SEQUENCE::E_SEQ_EULER_YZX,
+		E_ROTATION_SEQUENCE::E_SEQ_EULER_ZXY, E_ROTATION_SEQUENCE::E_SEQ_EULER_ZYX,
+		E_ROTATION_SEQUENCE::E_SEQ_EULER_XYX, E_ROTATION_SEQUENCE::E_SEQ_EULER_XZX,
+		E_ROTATION_SEQUENCE::E_SEQ_EULER_YXY, E_ROTATION_SEQUENCE::E_SEQ_EULER_YZY,
+		E_ROTATION_SEQUENCE::E_SEQ_EULER_ZXZ, E_ROTATION_SEQUENCE::E_SEQ_EULER_ZYZ
 	};
 
 	for (const E_ROTATION_SEQUENCE rotSeq : sequences)
@@ -72,11 +79,18 @@ int main()
 			continue;
 		}
 
-		std::cout << "  " << std::left << std::setw(4) << rotationSequenceName(rotSeq)
+		std::cout << "  " << std::left << std::setw(6) << rotationSequenceFrameName(rotSeq)
+			<< std::setw(4) << rotationSequenceName(rotSeq)
 			<< std::setw(14) << (isTaitBryanSequence(rotSeq) ? "Tait-Bryan" : "Proper Euler")
 			<< "-> (" << eulerAngles[0] << ", " << eulerAngles[1] << ", " << eulerAngles[2] << ")"
 			<< std::endl;
 	}
+
+	// 对应关系示例：Z-Y-X 欧拉角与 X-Y-Z 固定角完全等价（角度顺序相反）
+	const Eigen::Matrix3d byEulerZyx = CTransformation_EG::rotDegree2Matrix(30.0, 45.0, 60.0, E_ROTATION_SEQUENCE::E_SEQ_EULER_ZYX);
+	const Eigen::Matrix3d byFixedXyz = CTransformation_EG::rotDegree2Matrix(60.0, 45.0, 30.0, E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ);
+	std::cout << "  EULER ZYX(30,45,60) 与 FIX XYZ(60,45,30) 的差异 = "
+		<< (byEulerZyx - byFixedXyz).norm() << std::endl;
 
 	// =======================================================================
 	// 3) Rodrigues 旋转向量 <-> 旋转矩阵
@@ -106,7 +120,7 @@ int main()
 
 	// ZYX 序列下，输出的 Rx / Ry / Rz 依次是绕 Z / Y / X 轴的转角
 	S_POSE handEyePose;
-	if (CTransformation_EG::hmMatrix2Pose(handEyeMatrix, handEyePose, E_ROTATION_SEQUENCE::E_SEQ_ZYX))
+	if (CTransformation_EG::hmMatrix2Pose(handEyeMatrix, handEyePose, E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX))
 	{
 		std::cout << "  手眼位姿（ZYX） = " << handEyePose << std::endl;
 	}
@@ -158,7 +172,7 @@ int main()
 	const Eigen::Matrix3d scaledMatrix = 1.5 * Eigen::Matrix3d::Identity();
 	Eigen::Vector3d dummyAngles;
 	std::cout << "  含缩放矩阵解欧拉角: "
-		<< (CTransformation_EG::rotMatrix2RotDegree(scaledMatrix, E_ROTATION_SEQUENCE::E_SEQ_XYZ, dummyAngles)
+		<< (CTransformation_EG::rotMatrix2RotDegree(scaledMatrix, E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ, dummyAngles)
 			? "成功"
 			: "被拒绝（符合预期）")
 		<< std::endl;

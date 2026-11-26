@@ -47,7 +47,7 @@ public:
 	/// <param name="theta3">绕序列第3个轴的旋转角（默认序列 XYZ 时即绕Z轴）</param>
 	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（共12种，见 E_ROTATION_SEQUENCE）</param>
 	/// <returns>旋转矩阵（3x3）</returns>
-	static cv::Mat rotDegree2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
+	static cv::Mat rotDegree2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ);
 
 	/// <summary>
 	/// 旋转角（radian）-> 旋转矩阵；按固定角坐标系依次绕 rotSeq 的第 1/2/3 个轴旋转 theta1/theta2/theta3
@@ -57,7 +57,7 @@ public:
 	/// <param name="theta3">绕序列第3个轴的旋转角（默认序列 XYZ 时即绕Z轴）</param>
 	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（共12种，见 E_ROTATION_SEQUENCE）</param>
 	/// <returns>旋转矩阵（3x3）</returns>
-	static cv::Mat rotRadian2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
+	static cv::Mat rotRadian2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ);
 
 	/// <summary>
 	/// 旋转矩阵 -> 旋转角（degree）；返回的三个分量依次对应 rotSeq 第 1/2/3 个轴
@@ -65,7 +65,7 @@ public:
 	/// <param name="matrix">旋转矩阵</param>
 	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（共12种，见 E_ROTATION_SEQUENCE）</param>
 	/// <returns>旋转角（degree）</returns>
-	static cv::Vec3d rotMatrix2RotDegree(const cv::Mat& matrix, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
+	static cv::Vec3d rotMatrix2RotDegree(const cv::Mat& matrix, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ);
 
 	/// <summary>
 	/// 旋转矩阵 -> 旋转角（radian）；返回的三个分量依次对应 rotSeq 第 1/2/3 个轴
@@ -73,7 +73,7 @@ public:
 	/// <param name="matrix">旋转矩阵</param>
 	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（共12种，见 E_ROTATION_SEQUENCE）</param>
 	/// <returns>旋转角（Radian）</returns>
-	static cv::Vec3d rotMatrix2RotRadian(const cv::Mat& matrix, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
+	static cv::Vec3d rotMatrix2RotRadian(const cv::Mat& matrix, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ);
 
 	/// <summary>
 	/// 位姿 -> 齐次矩阵
@@ -88,7 +88,7 @@ public:
 	/// <param name="angleType">角度单位 默认为degree</param>
 	/// <returns>齐次矩阵（4x4）</returns>
 	static cv::Mat pose2HmMatrix(double x, double y, double z, double theta1, double theta2, double theta3,
-		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ,
+		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ,
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// <summary>
@@ -99,7 +99,7 @@ public:
 	/// <param name="angleType">角度单位 默认为degree</param>
 	/// <returns>齐次矩阵（4x4）</returns>
 	static cv::Mat pose2HmMatrix(const S_POSE& pose,
-		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ,
+		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ,
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// <summary>
@@ -110,7 +110,7 @@ public:
 	/// <param name="angleType">角度单位 默认为degree</param>
 	/// <returns>位姿（包含X Y Z Rx Ry Rz）</returns>
 	static S_POSE hmMatrix2Pose(const cv::Mat& hmMatrix,
-		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ,
+		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ,
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// <summary>
@@ -208,7 +208,7 @@ public:
 	/// <param name="angleType">角度单位 默认为degree</param>
 	/// <returns>成功返回true；矩阵非法返回false</returns>
 	static bool hmMatrix2Pose(const cv::Mat& hmMatrix, S_POSE& pose,
-		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ,
+		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ,
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// <summary>
@@ -228,7 +228,7 @@ public:
 	/// <param name="angleType">角度单位</param>
 	/// <returns>成功返回true</returns>
 	static bool invPose(const S_POSE& pose, S_POSE& outPose,
-		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ,
+		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ,
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// <summary>
@@ -250,7 +250,7 @@ public:
 	/// <param name="angleType">角度单位</param>
 	/// <returns>成功返回true</returns>
 	static bool composePose(const S_POSE& a, const S_POSE& b, S_POSE& outPose,
-		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ,
+		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ,
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// <summary>
@@ -264,7 +264,7 @@ public:
 	/// <param name="angleType">角度单位</param>
 	/// <returns>成功返回true</returns>
 	static bool interpolatePose(const S_POSE& from, const S_POSE& to, double t, S_POSE& outPose,
-		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ,
+		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ,
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 private:

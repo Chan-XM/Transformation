@@ -30,6 +30,14 @@ Eigen::Matrix3d CTransformation_EG::rotDegree2Matrix(double theta1, double theta
 
 Eigen::Matrix3d CTransformation_EG::rotRadian2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq)
 {
+	// 欧拉角（内旋）ABC 与固定角（外旋）CBA 等价、且角度顺序相反，
+	// 即 EULER_ABC(t1, t2, t3) == FIX_CBA(t3, t2, t1)。
+	// 因此把序列与角度同时反过来，即可完整复用下面的固定角实现
+	if (isEulerRotationSequence(rotSeq))
+	{
+		return rotRadian2Matrix(theta3, theta2, theta1, equivalentFixedSequence(rotSeq));
+	}
+
 	// 固定角坐标系：依次绕序列给定的三个固定轴旋转 theta1 / theta2 / theta3，
 	// 后作用的旋转左乘，因此 R = Rc(theta3) * Rb(theta2) * Ra(theta1)
 	int firstAxis = 0, secondAxis = 1, thirdAxis = 2;
@@ -69,6 +77,19 @@ Eigen::Vector3d CTransformation_EG::rotMatrix2RotRadian(const Eigen::Matrix3d& m
 bool CTransformation_EG::rotMatrix2RotRadian(const Eigen::Matrix3d& matrix, const E_ROTATION_SEQUENCE& rotSeq, Eigen::Vector3d& rotVec)
 {
 	rotVec = Eigen::Vector3d::Zero();
+
+	// 欧拉角（内旋）与固定角（外旋）等价：先按等价的固定角序列解出角度，再倒序即可
+	if (isEulerRotationSequence(rotSeq))
+	{
+		Eigen::Vector3d fixedAngles = Eigen::Vector3d::Zero();
+		if (!rotMatrix2RotRadian(matrix, equivalentFixedSequence(rotSeq), fixedAngles))
+		{
+			return false;
+		}
+
+		rotVec = Eigen::Vector3d(fixedAngles[2], fixedAngles[1], fixedAngles[0]);
+		return true;
+	}
 
 	// 欧拉角反解隐含「输入是纯旋转矩阵」这一前提：含缩放或镜像的矩阵会解出无意义的角度
 	if (!isValidRotationMatrix(matrix))

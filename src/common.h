@@ -25,77 +25,140 @@ namespace TRANSFORM_CONST
 }
 
 /// <summary>
-/// 旋转序列（固定角坐标系下依次绕哪三个轴旋转）
-/// 角度一律按「顺序位置」解释：theta1 绕序列第 1 个轴、theta2 绕第 2 个轴、theta3 绕第 3 个轴，
-/// 且三个旋转都绕固定坐标系中的轴进行，因此 R = Rc(theta3) * Rb(theta2) * Ra(theta1)。
+/// 旋转序列（依次绕哪三个轴旋转）
+/// 角度一律按「顺序位置」解释：theta1 绕第 1 个轴、theta2 绕第 2 个轴、theta3 绕第 3 个轴。
 ///
-/// 共 12 种，分两类：
-/// - Tait-Bryan（前 6 个）：三个轴互不相同，等价于反序的内旋欧拉角（如 XYZ 等价于 Z-Y-X 欧拉角）
-/// - Proper Euler（后 6 个）：首尾同轴（如 XYX 中的 X 要转两次），此时 theta1 与 theta3 都绕同一个轴
+/// 每种轴顺序有两种参考系：
+/// - E_SEQ_FIX_***  ：固定角（外旋），三个旋转都绕固定坐标系的轴，
+///                    因此 R = Rc(theta3) * Rb(theta2) * Ra(theta1)
+/// - E_SEQ_EULER_***：欧拉角（内旋），三个旋转都绕自身（动）坐标系的轴，
+///                    因此 R = Ra(theta1) * Rb(theta2) * Rc(theta3)
+///
+/// 两者一一对应：欧拉角 ABC 等价于固定角 CBA，且角度顺序相反，即
+///     E_SEQ_EULER_ABC(t1, t2, t3) == E_SEQ_FIX_CBA(t3, t2, t1)
+/// 例如 Z-Y-X 欧拉角与 X-Y-Z 固定角完全等价。实现上正是利用这一点：
+/// 欧拉角只需把序列与角度同时反过来，即可完整复用固定角的公式。
+///
+/// 每类各 12 种，轴顺序分两族：
+/// - Tait-Bryan（前 6 个）：三个轴互不相同
+/// - Proper Euler（后 6 个）：首尾同轴（如 XYX 中的 X 要转两次），theta1 与 theta3 绕同一个轴
 /// </summary>
 enum class E_ROTATION_SEQUENCE
 {
-	// ---- Tait-Bryan：三轴互不相同 ----
-	E_SEQ_XYZ = 0,
-	E_SEQ_XZY = 1,
-	E_SEQ_YXZ = 2,
-	E_SEQ_YZX = 3,
-	E_SEQ_ZXY = 4,
-	E_SEQ_ZYX = 5,
+	// ---- 固定角（外旋）----
+	// Tait-Bryan：三轴互不相同
+	E_SEQ_FIX_XYZ = 0,
+	E_SEQ_FIX_XZY = 1,
+	E_SEQ_FIX_YXZ = 2,
+	E_SEQ_FIX_YZX = 3,
+	E_SEQ_FIX_ZXY = 4,
+	E_SEQ_FIX_ZYX = 5,
+	// Proper Euler：首尾同轴
+	E_SEQ_FIX_XYX = 6,
+	E_SEQ_FIX_XZX = 7,
+	E_SEQ_FIX_YXY = 8,
+	E_SEQ_FIX_YZY = 9,
+	E_SEQ_FIX_ZXZ = 10,
+	E_SEQ_FIX_ZYZ = 11,
 
-	// ---- Proper Euler：首尾同轴 ----
-	E_SEQ_XYX = 6,
-	E_SEQ_XZX = 7,
-	E_SEQ_YXY = 8,
-	E_SEQ_YZY = 9,
-	E_SEQ_ZXZ = 10,
-	E_SEQ_ZYZ = 11
+	// ---- 欧拉角（内旋）----
+	// 顺序必须与上面的固定角序列严格一一对应（取值 = 对应固定角序列 + ROTATION_SEQUENCE_COUNT）
+	E_SEQ_EULER_XYZ = 12,
+	E_SEQ_EULER_XZY = 13,
+	E_SEQ_EULER_YXZ = 14,
+	E_SEQ_EULER_YZX = 15,
+	E_SEQ_EULER_ZXY = 16,
+	E_SEQ_EULER_ZYX = 17,
+	E_SEQ_EULER_XYX = 18,
+	E_SEQ_EULER_XZX = 19,
+	E_SEQ_EULER_YXY = 20,
+	E_SEQ_EULER_YZY = 21,
+	E_SEQ_EULER_ZXZ = 22,
+	E_SEQ_EULER_ZYZ = 23
 };
+
+/// 每类（固定角 / 欧拉角）包含的序列个数
+constexpr int ROTATION_SEQUENCE_COUNT = 12;
+
+/// <summary>
+/// 是否为欧拉角（内旋）序列
+/// </summary>
+inline bool isEulerRotationSequence(E_ROTATION_SEQUENCE rotSeq)
+{
+	return static_cast<int>(rotSeq) >= ROTATION_SEQUENCE_COUNT;
+}
+
+/// <summary>
+/// 取同名的固定角序列（对固定角序列返回自身）
+/// </summary>
+inline E_ROTATION_SEQUENCE rotationSequenceFixedForm(E_ROTATION_SEQUENCE rotSeq)
+{
+	return static_cast<E_ROTATION_SEQUENCE>(static_cast<int>(rotSeq) % ROTATION_SEQUENCE_COUNT);
+}
+
+/// <summary>
+/// 取同名的欧拉角序列
+/// </summary>
+inline E_ROTATION_SEQUENCE rotationSequenceEulerForm(E_ROTATION_SEQUENCE rotSeq)
+{
+	return static_cast<E_ROTATION_SEQUENCE>(
+		static_cast<int>(rotSeq) % ROTATION_SEQUENCE_COUNT + ROTATION_SEQUENCE_COUNT);
+}
 
 /// <summary>
 /// 取得旋转序列的三个轴（0 = X，1 = Y，2 = Z），顺序即旋转作用的顺序
+/// 固定角与欧拉角共用同一张表：E_SEQ_EULER_XYZ 的轴同样是 X、Y、Z，
+/// 区别只在于是绕固定轴还是绕自身轴
 /// </summary>
 inline void rotationSequenceAxes(E_ROTATION_SEQUENCE rotSeq, int& firstAxis, int& secondAxis, int& thirdAxis)
 {
-	switch (rotSeq)
+	switch (rotationSequenceFixedForm(rotSeq))
 	{
-	case E_ROTATION_SEQUENCE::E_SEQ_XYZ: firstAxis = 0; secondAxis = 1; thirdAxis = 2; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_XZY: firstAxis = 0; secondAxis = 2; thirdAxis = 1; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_YXZ: firstAxis = 1; secondAxis = 0; thirdAxis = 2; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_YZX: firstAxis = 1; secondAxis = 2; thirdAxis = 0; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_ZXY: firstAxis = 2; secondAxis = 0; thirdAxis = 1; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_ZYX: firstAxis = 2; secondAxis = 1; thirdAxis = 0; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_XYX: firstAxis = 0; secondAxis = 1; thirdAxis = 0; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_XZX: firstAxis = 0; secondAxis = 2; thirdAxis = 0; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_YXY: firstAxis = 1; secondAxis = 0; thirdAxis = 1; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_YZY: firstAxis = 1; secondAxis = 2; thirdAxis = 1; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_ZXZ: firstAxis = 2; secondAxis = 0; thirdAxis = 2; return;
-	case E_ROTATION_SEQUENCE::E_SEQ_ZYZ: firstAxis = 2; secondAxis = 1; thirdAxis = 2; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ: firstAxis = 0; secondAxis = 1; thirdAxis = 2; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XZY: firstAxis = 0; secondAxis = 2; thirdAxis = 1; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YXZ: firstAxis = 1; secondAxis = 0; thirdAxis = 2; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YZX: firstAxis = 1; secondAxis = 2; thirdAxis = 0; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXY: firstAxis = 2; secondAxis = 0; thirdAxis = 1; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX: firstAxis = 2; secondAxis = 1; thirdAxis = 0; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XYX: firstAxis = 0; secondAxis = 1; thirdAxis = 0; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XZX: firstAxis = 0; secondAxis = 2; thirdAxis = 0; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YXY: firstAxis = 1; secondAxis = 0; thirdAxis = 1; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YZY: firstAxis = 1; secondAxis = 2; thirdAxis = 1; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXZ: firstAxis = 2; secondAxis = 0; thirdAxis = 2; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYZ: firstAxis = 2; secondAxis = 1; thirdAxis = 2; return;
 	default: firstAxis = 0; secondAxis = 1; thirdAxis = 2; return;
 	}
 }
 
 /// <summary>
-/// 旋转序列名称（如 "XYZ"），便于日志与测试输出
+/// 旋转序列名称（轴顺序，如 "XYZ"），便于日志与测试输出
 /// </summary>
 inline const char* rotationSequenceName(E_ROTATION_SEQUENCE rotSeq)
 {
-	switch (rotSeq)
+	switch (rotationSequenceFixedForm(rotSeq))
 	{
-	case E_ROTATION_SEQUENCE::E_SEQ_XYZ: return "XYZ";
-	case E_ROTATION_SEQUENCE::E_SEQ_XZY: return "XZY";
-	case E_ROTATION_SEQUENCE::E_SEQ_YXZ: return "YXZ";
-	case E_ROTATION_SEQUENCE::E_SEQ_YZX: return "YZX";
-	case E_ROTATION_SEQUENCE::E_SEQ_ZXY: return "ZXY";
-	case E_ROTATION_SEQUENCE::E_SEQ_ZYX: return "ZYX";
-	case E_ROTATION_SEQUENCE::E_SEQ_XYX: return "XYX";
-	case E_ROTATION_SEQUENCE::E_SEQ_XZX: return "XZX";
-	case E_ROTATION_SEQUENCE::E_SEQ_YXY: return "YXY";
-	case E_ROTATION_SEQUENCE::E_SEQ_YZY: return "YZY";
-	case E_ROTATION_SEQUENCE::E_SEQ_ZXZ: return "ZXZ";
-	case E_ROTATION_SEQUENCE::E_SEQ_ZYZ: return "ZYZ";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ: return "XYZ";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XZY: return "XZY";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YXZ: return "YXZ";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YZX: return "YZX";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXY: return "ZXY";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX: return "ZYX";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XYX: return "XYX";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XZX: return "XZX";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YXY: return "YXY";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YZY: return "YZY";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXZ: return "ZXZ";
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYZ: return "ZYZ";
 	default: return "Unknown";
 	}
+}
+
+/// <summary>
+/// 参考系名称："FIX"（固定角 / 外旋）或 "EULER"（欧拉角 / 内旋）
+/// </summary>
+inline const char* rotationSequenceFrameName(E_ROTATION_SEQUENCE rotSeq)
+{
+	return isEulerRotationSequence(rotSeq) ? "EULER" : "FIX";
 }
 
 /// <summary>
@@ -106,6 +169,40 @@ inline bool isTaitBryanSequence(E_ROTATION_SEQUENCE rotSeq)
 	int firstAxis = 0, secondAxis = 0, thirdAxis = 0;
 	rotationSequenceAxes(rotSeq, firstAxis, secondAxis, thirdAxis);
 	return firstAxis != thirdAxis;
+}
+
+/// <summary>
+/// 反转三个轴的顺序（如 XYZ -> ZYX、XZY -> YZX；XYX 这类回文序列反转后不变）
+/// </summary>
+inline E_ROTATION_SEQUENCE reversedFixedSequence(E_ROTATION_SEQUENCE rotSeq)
+{
+	switch (rotationSequenceFixedForm(rotSeq))
+	{
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ: return E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XZY: return E_ROTATION_SEQUENCE::E_SEQ_FIX_YZX;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YXZ: return E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXY;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YZX: return E_ROTATION_SEQUENCE::E_SEQ_FIX_XZY;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXY: return E_ROTATION_SEQUENCE::E_SEQ_FIX_YXZ;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX: return E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XYX: return E_ROTATION_SEQUENCE::E_SEQ_FIX_XYX;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_XZX: return E_ROTATION_SEQUENCE::E_SEQ_FIX_XZX;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YXY: return E_ROTATION_SEQUENCE::E_SEQ_FIX_YXY;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_YZY: return E_ROTATION_SEQUENCE::E_SEQ_FIX_YZY;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXZ: return E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXZ;
+	case E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYZ: return E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYZ;
+	default: return E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ;
+	}
+}
+
+/// <summary>
+/// 与给定序列等价的固定角序列：固定角返回自身；欧拉角 ABC 等价于固定角 CBA
+/// 底层实现正是靠它复用固定角公式：EULER_ABC(t1, t2, t3) == FIX_CBA(t3, t2, t1)
+/// </summary>
+inline E_ROTATION_SEQUENCE equivalentFixedSequence(E_ROTATION_SEQUENCE rotSeq)
+{
+	return isEulerRotationSequence(rotSeq)
+		? reversedFixedSequence(rotationSequenceFixedForm(rotSeq))
+		: rotationSequenceFixedForm(rotSeq);
 }
 
 /// <summary>

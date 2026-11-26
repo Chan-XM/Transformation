@@ -178,7 +178,7 @@ static void test_eg_gimbal_lock()
 
 	for (int s = 0; s < 2; ++s)
 	{
-		E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_XYZ : E_ROTATION_SEQUENCE::E_SEQ_ZYX;
+		E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ : E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX;
 
 		for (int t = 0; t < 2; ++t)
 		{
@@ -200,7 +200,7 @@ static void test_eg_pose_roundtrip()
 
 	for (int s = 0; s < 2; ++s)
 	{
-		E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_XYZ : E_ROTATION_SEQUENCE::E_SEQ_ZYX;
+		E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ : E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX;
 
 		double maxErr = 0.0;
 		for (int i = 0; i < 1000; ++i)
@@ -408,7 +408,7 @@ static void test_cv_euler_roundtrip()
 
 		for (int s = 0; s < 2; ++s)
 		{
-			E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_XYZ : E_ROTATION_SEQUENCE::E_SEQ_ZYX;
+			E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ : E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX;
 
 			cv::Mat rotMat = CTransformation_CV::rotDegree2Matrix(rx, ry, rz, rotSeq);
 			cv::Vec3d angles = CTransformation_CV::rotMatrix2RotDegree(rotMat, rotSeq);
@@ -428,7 +428,7 @@ static void test_cv_gimbal_lock()
 
 	for (int s = 0; s < 2; ++s)
 	{
-		E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_XYZ : E_ROTATION_SEQUENCE::E_SEQ_ZYX;
+		E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ : E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX;
 
 		for (int t = 0; t < 2; ++t)
 		{
@@ -588,7 +588,7 @@ static void test_eg_cv_consistency()
 
 		for (int s = 0; s < 2; ++s)
 		{
-			E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_XYZ : E_ROTATION_SEQUENCE::E_SEQ_ZYX;
+			E_ROTATION_SEQUENCE rotSeq = (s == 0) ? E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ : E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX;
 
 			Eigen::Matrix4d egMatrix = CTransformation_EG::pose2HmMatrix(pose, rotSeq);
 			cv::Mat cvMatrix = CTransformation_CV::pose2HmMatrix(pose, rotSeq);
@@ -628,18 +628,18 @@ static void test_euler_validation()
 	const Eigen::Matrix3d scaled = 1.5 * Eigen::Matrix3d::Identity();
 
 	Eigen::Vector3d angles(7.0, 8.0, 9.0);
-	CHECK(!CTransformation_EG::rotMatrix2RotDegree(scaled, E_ROTATION_SEQUENCE::E_SEQ_XYZ, angles));
+	CHECK(!CTransformation_EG::rotMatrix2RotDegree(scaled, E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ, angles));
 	CHECK(angles.norm() == 0.0);
-	CHECK(!CTransformation_EG::rotMatrix2RotRadian(scaled, E_ROTATION_SEQUENCE::E_SEQ_XYZ, angles));
+	CHECK(!CTransformation_EG::rotMatrix2RotRadian(scaled, E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ, angles));
 
 	// 镜像矩阵（行列式为 -1）同样非法
 	Eigen::Matrix3d mirrored = Eigen::Matrix3d::Identity();
 	mirrored(0, 0) = -1.0;
-	CHECK(!CTransformation_EG::rotMatrix2RotDegree(mirrored, E_ROTATION_SEQUENCE::E_SEQ_XYZ, angles));
+	CHECK(!CTransformation_EG::rotMatrix2RotDegree(mirrored, E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ, angles));
 
 	// 合法矩阵仍应正常解算
 	const Eigen::Matrix3d valid = CTransformation_EG::rotDegree2Matrix(10.0, 20.0, 30.0);
-	CHECK(CTransformation_EG::rotMatrix2RotDegree(valid, E_ROTATION_SEQUENCE::E_SEQ_XYZ, angles));
+	CHECK(CTransformation_EG::rotMatrix2RotDegree(valid, E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ, angles));
 	CHECK(std::abs(angles[0] - 10.0) < 1e-9);
 	CHECK(std::abs(angles[1] - 20.0) < 1e-9);
 	CHECK(std::abs(angles[2] - 30.0) < 1e-9);
@@ -650,11 +650,11 @@ static void test_euler_validation()
 	// OpenCV 侧行为一致
 	cv::Mat cvScaled = 1.5 * cv::Mat::eye(3, 3, CV_64F);
 	cv::Vec3d cvAngles(7.0, 8.0, 9.0);
-	CHECK(!CTransformation_CV::rotMatrix2RotDegree(cvScaled, E_ROTATION_SEQUENCE::E_SEQ_XYZ, cvAngles));
+	CHECK(!CTransformation_CV::rotMatrix2RotDegree(cvScaled, E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ, cvAngles));
 	CHECK(cv::norm(cvAngles) == 0.0);
 
 	cv::Mat cvValid = CTransformation_CV::rotDegree2Matrix(10.0, 20.0, 30.0);
-	CHECK(CTransformation_CV::rotMatrix2RotDegree(cvValid, E_ROTATION_SEQUENCE::E_SEQ_XYZ, cvAngles));
+	CHECK(CTransformation_CV::rotMatrix2RotDegree(cvValid, E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ, cvAngles));
 	CHECK(std::abs(cvAngles[1] - 20.0) < 1e-9);
 }
 
@@ -1152,12 +1152,12 @@ static void test_pose_operators()
 // ===========================================================================
 static void test_all_rotation_sequences()
 {
-	section("EG/CV: 12 种旋转序列");
+	section("EG/CV: 24 种旋转序列（固定角 12 + 欧拉角 12）");
 
-	// 期望的轴顺序与类型在此硬编码，用于交叉验证 common.h 里的查询辅助
+	// 轴顺序与类型在此硬编码，用于交叉验证 common.h 里的查询辅助
 	struct S_SEQUENCE_CASE
 	{
-		E_ROTATION_SEQUENCE RotSeq;
+		int BareIndex;			// 0..11，对应固定角与欧拉角两组里同名的那一项
 		const char* Name;
 		int Axis[3];
 		bool TaitBryan;
@@ -1165,109 +1165,127 @@ static void test_all_rotation_sequences()
 
 	const S_SEQUENCE_CASE cases[] =
 	{
-		{ E_ROTATION_SEQUENCE::E_SEQ_XYZ, "XYZ", { 0, 1, 2 }, true },
-		{ E_ROTATION_SEQUENCE::E_SEQ_XZY, "XZY", { 0, 2, 1 }, true },
-		{ E_ROTATION_SEQUENCE::E_SEQ_YXZ, "YXZ", { 1, 0, 2 }, true },
-		{ E_ROTATION_SEQUENCE::E_SEQ_YZX, "YZX", { 1, 2, 0 }, true },
-		{ E_ROTATION_SEQUENCE::E_SEQ_ZXY, "ZXY", { 2, 0, 1 }, true },
-		{ E_ROTATION_SEQUENCE::E_SEQ_ZYX, "ZYX", { 2, 1, 0 }, true },
-		{ E_ROTATION_SEQUENCE::E_SEQ_XYX, "XYX", { 0, 1, 0 }, false },
-		{ E_ROTATION_SEQUENCE::E_SEQ_XZX, "XZX", { 0, 2, 0 }, false },
-		{ E_ROTATION_SEQUENCE::E_SEQ_YXY, "YXY", { 1, 0, 1 }, false },
-		{ E_ROTATION_SEQUENCE::E_SEQ_YZY, "YZY", { 1, 2, 1 }, false },
-		{ E_ROTATION_SEQUENCE::E_SEQ_ZXZ, "ZXZ", { 2, 0, 2 }, false },
-		{ E_ROTATION_SEQUENCE::E_SEQ_ZYZ, "ZYZ", { 2, 1, 2 }, false }
+		{ 0,  "XYZ", { 0, 1, 2 }, true },
+		{ 1,  "XZY", { 0, 2, 1 }, true },
+		{ 2,  "YXZ", { 1, 0, 2 }, true },
+		{ 3,  "YZX", { 1, 2, 0 }, true },
+		{ 4,  "ZXY", { 2, 0, 1 }, true },
+		{ 5,  "ZYX", { 2, 1, 0 }, true },
+		{ 6,  "XYX", { 0, 1, 0 }, false },
+		{ 7,  "XZX", { 0, 2, 0 }, false },
+		{ 8,  "YXY", { 1, 0, 1 }, false },
+		{ 9,  "YZY", { 1, 2, 1 }, false },
+		{ 10, "ZXZ", { 2, 0, 2 }, false },
+		{ 11, "ZYZ", { 2, 1, 2 }, false }
 	};
 
 	double maxForwardErr = 0.0;
 	double maxRoundErr = 0.0;
 	double maxParityErr = 0.0;
 	double maxGimbalErr = 0.0;
+	double maxEquivalenceErr = 0.0;
 
-	for (const S_SEQUENCE_CASE& item : cases)
+	for (int frame = 0; frame < 2; ++frame)
 	{
-		const std::string seqName = item.Name;
+		const bool eulerFrame = (frame == 1);
 
-		// ---- 查询辅助与枚举定义一致 ----
-		int firstAxis = -1, secondAxis = -1, thirdAxis = -1;
-		rotationSequenceAxes(item.RotSeq, firstAxis, secondAxis, thirdAxis);
-		CHECK(firstAxis == item.Axis[0] && secondAxis == item.Axis[1] && thirdAxis == item.Axis[2]);
-		CHECK(std::string(rotationSequenceName(item.RotSeq)) == seqName);
-		CHECK(isTaitBryanSequence(item.RotSeq) == item.TaitBryan);
-
-		CLoopCheck roundCheck("往返失败，序列 " + seqName);
-		CLoopCheck parityCheck("EG 与 CV 结果不一致，序列 " + seqName);
-
-		for (int i = 0; i < 300; ++i)
+		for (const S_SEQUENCE_CASE& item : cases)
 		{
-			const double theta1 = uniform(-180.0, 180.0);
-			const double theta3 = uniform(-180.0, 180.0);
-			// 避开万向锁：Tait-Bryan 在 theta2 = ±90 度，Proper Euler 在 theta2 = 0 / 180 度
-			const double theta2 = item.TaitBryan ? uniform(-85.0, 85.0) : uniform(5.0, 175.0);
+			const E_ROTATION_SEQUENCE rotSeq = static_cast<E_ROTATION_SEQUENCE>(
+				eulerFrame ? item.BareIndex + ROTATION_SEQUENCE_COUNT : item.BareIndex);
+			const std::string seqName = std::string(rotationSequenceFrameName(rotSeq)) + " " + item.Name;
 
-			// 1) 正向：与独立写法的逐个轴角旋转相乘对比（绕过库里的查表实现）
-			const double angles[3] = { theta1, theta2, theta3 };
-			Eigen::Matrix3d expected = Eigen::Matrix3d::Identity();
-			for (int k = 0; k < 3; ++k)
-			{
-				Eigen::Vector3d axis = Eigen::Vector3d::Zero();
-				axis[item.Axis[k]] = 1.0;
-				expected = Eigen::AngleAxisd(CTransformation_EG::degree2Radian(angles[k]), axis).toRotationMatrix() * expected;
-			}
+			// ---- 查询辅助与枚举定义一致 ----
+			int firstAxis = -1, secondAxis = -1, thirdAxis = -1;
+			rotationSequenceAxes(rotSeq, firstAxis, secondAxis, thirdAxis);
+			CHECK(firstAxis == item.Axis[0] && secondAxis == item.Axis[1] && thirdAxis == item.Axis[2]);
+			CHECK(std::string(rotationSequenceName(rotSeq)) == item.Name);
+			CHECK(isTaitBryanSequence(rotSeq) == item.TaitBryan);
+			CHECK(isEulerRotationSequence(rotSeq) == eulerFrame);
+			CHECK(isEulerRotationSequence(equivalentFixedSequence(rotSeq)) == false);
 
-			const Eigen::Matrix3d egMatrix = CTransformation_EG::rotDegree2Matrix(theta1, theta2, theta3, item.RotSeq);
-			maxForwardErr = std::max(maxForwardErr, (egMatrix - expected).norm());
+			CLoopCheck roundCheck("往返失败，" + seqName);
+			CLoopCheck parityCheck("EG 与 CV 结果不一致，" + seqName);
 
-			// 2) 往返：解回角度后重建矩阵
-			Eigen::Vector3d egAngles;
-			const bool roundOk = CTransformation_EG::rotMatrix2RotDegree(egMatrix, item.RotSeq, egAngles);
-			roundCheck.record(roundOk, i);
-			if (roundOk)
-			{
-				const Eigen::Matrix3d rebuild = CTransformation_EG::rotDegree2Matrix(egAngles[0], egAngles[1], egAngles[2], item.RotSeq);
-				maxRoundErr = std::max(maxRoundErr, (rebuild - egMatrix).norm());
-			}
-
-			// 3) EG 与 CV 一致
-			const cv::Mat cvMatrix = CTransformation_CV::rotDegree2Matrix(theta1, theta2, theta3, item.RotSeq);
-			maxParityErr = std::max(maxParityErr, cv::norm(cvMatrix - eigenToCvMat3(egMatrix)));
-
-			cv::Vec3d cvAngles;
-			const bool cvOk = CTransformation_CV::rotMatrix2RotDegree(cvMatrix, item.RotSeq, cvAngles);
-			parityCheck.record(cvOk, i);
-			if (cvOk)
-			{
-				const cv::Mat cvRebuild = CTransformation_CV::rotDegree2Matrix(cvAngles[0], cvAngles[1], cvAngles[2], item.RotSeq);
-				maxParityErr = std::max(maxParityErr, cv::norm(cvRebuild - cvMatrix));
-			}
-		}
-
-		CHECK_LOOP(roundCheck);
-		CHECK_LOOP(parityCheck);
-
-		// ---- 万向锁：只要求矩阵可重建 ----
-		const double gimbalValues[2] = { item.TaitBryan ? 90.0 : 0.0, item.TaitBryan ? -90.0 : 180.0 };
-		for (int g = 0; g < 2; ++g)
-		{
-			CLoopCheck gimbalCheck("万向锁（theta2 = " + std::to_string(gimbalValues[g]) + " 度）失败，序列 " + seqName);
-
-			for (int i = 0; i < 100; ++i)
+			for (int i = 0; i < 300; ++i)
 			{
 				const double theta1 = uniform(-180.0, 180.0);
 				const double theta3 = uniform(-180.0, 180.0);
-				const Eigen::Matrix3d rotMatrix = CTransformation_EG::rotDegree2Matrix(theta1, gimbalValues[g], theta3, item.RotSeq);
+				// 避开万向锁：Tait-Bryan 在 theta2 = ±90 度，Proper Euler 在 theta2 = 0 / 180 度
+				const double theta2 = item.TaitBryan ? uniform(-85.0, 85.0) : uniform(5.0, 175.0);
 
-				Eigen::Vector3d angles;
-				const bool ok = CTransformation_EG::rotMatrix2RotDegree(rotMatrix, item.RotSeq, angles);
-				gimbalCheck.record(ok, i);
-				if (ok)
+				// 1) 正向：与独立写法对比（固定角左乘、欧拉角右乘，绕过库内实现）
+				const double angles[3] = { theta1, theta2, theta3 };
+				Eigen::Matrix3d expected = Eigen::Matrix3d::Identity();
+				for (int k = 0; k < 3; ++k)
 				{
-					const Eigen::Matrix3d rebuild = CTransformation_EG::rotDegree2Matrix(angles[0], angles[1], angles[2], item.RotSeq);
-					maxGimbalErr = std::max(maxGimbalErr, (rebuild - rotMatrix).norm());
+					Eigen::Vector3d axis = Eigen::Vector3d::Zero();
+					axis[item.Axis[k]] = 1.0;
+					const Eigen::Matrix3d single = Eigen::AngleAxisd(CTransformation_EG::degree2Radian(angles[k]), axis).toRotationMatrix();
+					expected = eulerFrame ? (expected * single) : (single * expected);
+				}
+
+				const Eigen::Matrix3d egMatrix = CTransformation_EG::rotDegree2Matrix(theta1, theta2, theta3, rotSeq);
+				maxForwardErr = std::max(maxForwardErr, (egMatrix - expected).norm());
+
+				// 2) 往返：解回角度后重建矩阵
+				Eigen::Vector3d egAngles;
+				const bool roundOk = CTransformation_EG::rotMatrix2RotDegree(egMatrix, rotSeq, egAngles);
+				roundCheck.record(roundOk, i);
+				if (roundOk)
+				{
+					const Eigen::Matrix3d rebuild = CTransformation_EG::rotDegree2Matrix(egAngles[0], egAngles[1], egAngles[2], rotSeq);
+					maxRoundErr = std::max(maxRoundErr, (rebuild - egMatrix).norm());
+				}
+
+				// 3) EG 与 CV 一致
+				const cv::Mat cvMatrix = CTransformation_CV::rotDegree2Matrix(theta1, theta2, theta3, rotSeq);
+				maxParityErr = std::max(maxParityErr, cv::norm(cvMatrix - eigenToCvMat3(egMatrix)));
+
+				cv::Vec3d cvAngles;
+				const bool cvOk = CTransformation_CV::rotMatrix2RotDegree(cvMatrix, rotSeq, cvAngles);
+				parityCheck.record(cvOk, i);
+				if (cvOk)
+				{
+					const cv::Mat cvRebuild = CTransformation_CV::rotDegree2Matrix(cvAngles[0], cvAngles[1], cvAngles[2], rotSeq);
+					maxParityErr = std::max(maxParityErr, cv::norm(cvRebuild - cvMatrix));
+				}
+
+				// 4) 欧拉角与固定角的等价关系：EULER_ABC(t1,t2,t3) == FIX_CBA(t3,t2,t1)
+				if (eulerFrame)
+				{
+					const Eigen::Matrix3d asFixed = CTransformation_EG::rotDegree2Matrix(theta3, theta2, theta1, equivalentFixedSequence(rotSeq));
+					maxEquivalenceErr = std::max(maxEquivalenceErr, (egMatrix - asFixed).norm());
 				}
 			}
 
-			CHECK_LOOP(gimbalCheck);
+			CHECK_LOOP(roundCheck);
+			CHECK_LOOP(parityCheck);
+
+			// ---- 万向锁：只要求矩阵可重建 ----
+			const double gimbalValues[2] = { item.TaitBryan ? 90.0 : 0.0, item.TaitBryan ? -90.0 : 180.0 };
+			for (int g = 0; g < 2; ++g)
+			{
+				CLoopCheck gimbalCheck("万向锁（theta2 = " + std::to_string(gimbalValues[g]) + " 度）失败，" + seqName);
+
+				for (int i = 0; i < 100; ++i)
+				{
+					const double theta1 = uniform(-180.0, 180.0);
+					const double theta3 = uniform(-180.0, 180.0);
+					const Eigen::Matrix3d rotMatrix = CTransformation_EG::rotDegree2Matrix(theta1, gimbalValues[g], theta3, rotSeq);
+
+					Eigen::Vector3d angles;
+					const bool ok = CTransformation_EG::rotMatrix2RotDegree(rotMatrix, rotSeq, angles);
+					gimbalCheck.record(ok, i);
+					if (ok)
+					{
+						const Eigen::Matrix3d rebuild = CTransformation_EG::rotDegree2Matrix(angles[0], angles[1], angles[2], rotSeq);
+						maxGimbalErr = std::max(maxGimbalErr, (rebuild - rotMatrix).norm());
+					}
+				}
+
+				CHECK_LOOP(gimbalCheck);
+			}
 		}
 	}
 
@@ -1275,10 +1293,12 @@ static void test_all_rotation_sequences()
 	info("往返重建最大误差", maxRoundErr);
 	info("EG 与 CV 最大差异", maxParityErr);
 	info("万向锁重建最大误差", maxGimbalErr);
+	info("欧拉角与固定角等价性最大差异", maxEquivalenceErr);
 	CHECK(maxForwardErr < 1e-12);
 	CHECK(maxRoundErr < 1e-9);
 	CHECK(maxParityErr < 1e-9);
 	CHECK(maxGimbalErr < 1e-9);
+	CHECK(maxEquivalenceErr < 1e-12);
 }
 // ===========================================================================
 int main()
@@ -1290,8 +1310,8 @@ int main()
 	test_pose_operators();
 
 	test_eg_angle_unit();
-	test_eg_euler_roundtrip(E_ROTATION_SEQUENCE::E_SEQ_XYZ, "EG: XYZ 欧拉角往返");
-	test_eg_euler_roundtrip(E_ROTATION_SEQUENCE::E_SEQ_ZYX, "EG: ZYX 欧拉角往返");
+	test_eg_euler_roundtrip(E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ, "EG: XYZ 欧拉角往返");
+	test_eg_euler_roundtrip(E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX, "EG: ZYX 欧拉角往返");
 	test_eg_gimbal_lock();
 	test_eg_pose_roundtrip();
 	test_eg_rodrigues_roundtrip();
