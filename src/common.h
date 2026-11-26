@@ -25,13 +25,88 @@ namespace TRANSFORM_CONST
 }
 
 /// <summary>
-/// 旋转角顺序
+/// 旋转序列（固定角坐标系下依次绕哪三个轴旋转）
+/// 角度一律按「顺序位置」解释：theta1 绕序列第 1 个轴、theta2 绕第 2 个轴、theta3 绕第 3 个轴，
+/// 且三个旋转都绕固定坐标系中的轴进行，因此 R = Rc(theta3) * Rb(theta2) * Ra(theta1)。
+///
+/// 共 12 种，分两类：
+/// - Tait-Bryan（前 6 个）：三个轴互不相同，等价于反序的内旋欧拉角（如 XYZ 等价于 Z-Y-X 欧拉角）
+/// - Proper Euler（后 6 个）：首尾同轴（如 XYX 中的 X 要转两次），此时 theta1 与 theta3 都绕同一个轴
 /// </summary>
 enum class E_ROTATION_SEQUENCE
 {
+	// ---- Tait-Bryan：三轴互不相同 ----
 	E_SEQ_XYZ = 0,
-	E_SEQ_ZYX = 1
+	E_SEQ_XZY = 1,
+	E_SEQ_YXZ = 2,
+	E_SEQ_YZX = 3,
+	E_SEQ_ZXY = 4,
+	E_SEQ_ZYX = 5,
+
+	// ---- Proper Euler：首尾同轴 ----
+	E_SEQ_XYX = 6,
+	E_SEQ_XZX = 7,
+	E_SEQ_YXY = 8,
+	E_SEQ_YZY = 9,
+	E_SEQ_ZXZ = 10,
+	E_SEQ_ZYZ = 11
 };
+
+/// <summary>
+/// 取得旋转序列的三个轴（0 = X，1 = Y，2 = Z），顺序即旋转作用的顺序
+/// </summary>
+inline void rotationSequenceAxes(E_ROTATION_SEQUENCE rotSeq, int& firstAxis, int& secondAxis, int& thirdAxis)
+{
+	switch (rotSeq)
+	{
+	case E_ROTATION_SEQUENCE::E_SEQ_XYZ: firstAxis = 0; secondAxis = 1; thirdAxis = 2; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_XZY: firstAxis = 0; secondAxis = 2; thirdAxis = 1; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_YXZ: firstAxis = 1; secondAxis = 0; thirdAxis = 2; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_YZX: firstAxis = 1; secondAxis = 2; thirdAxis = 0; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_ZXY: firstAxis = 2; secondAxis = 0; thirdAxis = 1; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_ZYX: firstAxis = 2; secondAxis = 1; thirdAxis = 0; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_XYX: firstAxis = 0; secondAxis = 1; thirdAxis = 0; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_XZX: firstAxis = 0; secondAxis = 2; thirdAxis = 0; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_YXY: firstAxis = 1; secondAxis = 0; thirdAxis = 1; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_YZY: firstAxis = 1; secondAxis = 2; thirdAxis = 1; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_ZXZ: firstAxis = 2; secondAxis = 0; thirdAxis = 2; return;
+	case E_ROTATION_SEQUENCE::E_SEQ_ZYZ: firstAxis = 2; secondAxis = 1; thirdAxis = 2; return;
+	default: firstAxis = 0; secondAxis = 1; thirdAxis = 2; return;
+	}
+}
+
+/// <summary>
+/// 旋转序列名称（如 "XYZ"），便于日志与测试输出
+/// </summary>
+inline const char* rotationSequenceName(E_ROTATION_SEQUENCE rotSeq)
+{
+	switch (rotSeq)
+	{
+	case E_ROTATION_SEQUENCE::E_SEQ_XYZ: return "XYZ";
+	case E_ROTATION_SEQUENCE::E_SEQ_XZY: return "XZY";
+	case E_ROTATION_SEQUENCE::E_SEQ_YXZ: return "YXZ";
+	case E_ROTATION_SEQUENCE::E_SEQ_YZX: return "YZX";
+	case E_ROTATION_SEQUENCE::E_SEQ_ZXY: return "ZXY";
+	case E_ROTATION_SEQUENCE::E_SEQ_ZYX: return "ZYX";
+	case E_ROTATION_SEQUENCE::E_SEQ_XYX: return "XYX";
+	case E_ROTATION_SEQUENCE::E_SEQ_XZX: return "XZX";
+	case E_ROTATION_SEQUENCE::E_SEQ_YXY: return "YXY";
+	case E_ROTATION_SEQUENCE::E_SEQ_YZY: return "YZY";
+	case E_ROTATION_SEQUENCE::E_SEQ_ZXZ: return "ZXZ";
+	case E_ROTATION_SEQUENCE::E_SEQ_ZYZ: return "ZYZ";
+	default: return "Unknown";
+	}
+}
+
+/// <summary>
+/// 是否为 Tait-Bryan 序列（三个轴互不相同）；否则为首尾同轴的 Proper Euler 序列
+/// </summary>
+inline bool isTaitBryanSequence(E_ROTATION_SEQUENCE rotSeq)
+{
+	int firstAxis = 0, secondAxis = 0, thirdAxis = 0;
+	rotationSequenceAxes(rotSeq, firstAxis, secondAxis, thirdAxis);
+	return firstAxis != thirdAxis;
+}
 
 /// <summary>
 /// 旋转角角度单位类型（degree/radian）
@@ -77,6 +152,8 @@ public:
 	S_POSE() : X(0.0), Y(0.0), Z(0.0), Rx(0.0), Ry(0.0), Rz(0.0) {}
 public:
 	double X;	double Y;	double Z;
+	/// 三个旋转分量：依次对应 rotSeq 第 1/2/3 个轴的转角
+	/// 默认序列 XYZ 时即绕 X / Y / Z 轴的转角；换成其它序列时含义随序列改变
 	double Rx;	double Ry;	double Rz;
 };
 /// <summary>

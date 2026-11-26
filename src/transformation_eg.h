@@ -40,54 +40,54 @@ public:
 	static double radian2Degree(double radian);
 
 	/// <summary>
-	/// 旋转角（degree）-> 旋转矩阵 默认按照X-Y-Z固定角坐标系（或Z-Y-X欧拉角坐标系 二者等价）转换
+	/// 旋转角（degree）-> 旋转矩阵；按固定角坐标系依次绕 rotSeq 的第 1/2/3 个轴旋转 theta1/theta2/theta3
 	/// </summary>
-	/// <param name="rx">绕X轴旋转角</param>
-	/// <param name="ry">绕Y轴旋转角</param>
-	/// <param name="rz">绕Z轴旋转角</param>
-	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（与欧拉角坐标系反向）</param>
+	/// <param name="theta1">绕序列第1个轴的旋转角（默认序列 XYZ 时即绕X轴）</param>
+	/// <param name="theta2">绕序列第2个轴的旋转角（默认序列 XYZ 时即绕Y轴）</param>
+	/// <param name="theta3">绕序列第3个轴的旋转角（默认序列 XYZ 时即绕Z轴）</param>
+	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（共12种，见 E_ROTATION_SEQUENCE）</param>
 	/// <returns>旋转矩阵（3x3）</returns>
-	static Eigen::Matrix3d rotDegree2Matrix(double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
+	static Eigen::Matrix3d rotDegree2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
 
 	/// <summary>
-	/// 旋转角（radian）-> 旋转矩阵 默认按照X-Y-Z固定角坐标系（或Z-Y-X欧拉角坐标系 二者等价）转换
+	/// 旋转角（radian）-> 旋转矩阵；按固定角坐标系依次绕 rotSeq 的第 1/2/3 个轴旋转 theta1/theta2/theta3
 	/// </summary>
-	/// <param name="rx">绕X轴旋转角</param>
-	/// <param name="ry">绕Y轴旋转角</param>
-	/// <param name="rz">绕Z轴旋转角</param>
-	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（与欧拉角坐标系反向）</param>
+	/// <param name="theta1">绕序列第1个轴的旋转角（默认序列 XYZ 时即绕X轴）</param>
+	/// <param name="theta2">绕序列第2个轴的旋转角（默认序列 XYZ 时即绕Y轴）</param>
+	/// <param name="theta3">绕序列第3个轴的旋转角（默认序列 XYZ 时即绕Z轴）</param>
+	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（共12种，见 E_ROTATION_SEQUENCE）</param>
 	/// <returns>旋转矩阵（3x3）</returns>
-	static Eigen::Matrix3d rotRadian2Matrix(double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
+	static Eigen::Matrix3d rotRadian2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
 
 	/// <summary>
-	/// 旋转矩阵 -> 旋转角（degree）默认按照X-Y-Z固定角坐标系（或Z-Y-X欧拉角坐标系 二者等价）转换
+	/// 旋转矩阵 -> 旋转角（degree）；返回的三个分量依次对应 rotSeq 第 1/2/3 个轴
 	/// </summary>
 	/// <param name="matrix">旋转矩阵</param>
-	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（与欧拉角坐标系反向）</param>
+	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（共12种，见 E_ROTATION_SEQUENCE）</param>
 	/// <returns>旋转角（degree）</returns>
 	static Eigen::Vector3d rotMatrix2RotDegree(const Eigen::Matrix3d& matrix, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
 
 	/// <summary>
-	/// 旋转矩阵 -> 旋转角（Radian）默认按照X-Y-Z固定角坐标系（或Z-Y-X欧拉角坐标系 二者等价）转换
+	/// 旋转矩阵 -> 旋转角（radian）；返回的三个分量依次对应 rotSeq 第 1/2/3 个轴
 	/// </summary>
 	/// <param name="matrix">旋转矩阵</param>
-	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（与欧拉角坐标系反向）</param>
+	/// <param name="rotSeq">固定角坐标系描述下的旋转顺序（共12种，见 E_ROTATION_SEQUENCE）</param>
 	/// <returns>旋转角（Radian）</returns>
 	static Eigen::Vector3d rotMatrix2RotRadian(const Eigen::Matrix3d& matrix, const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ);
 
 	/// <summary>
 	/// 位姿 -> 齐次矩阵
 	/// </summary>
-	/// <param name="x">X</param>
-	/// <param name="y">Y</param>
-	/// <param name="z">Z</param>
-	/// <param name="rx">Rx</param>
-	/// <param name="ry">Ry</param>
-	/// <param name="rz">Rz</param>
+	/// <param name="x">X（平移）</param>
+	/// <param name="y">Y（平移）</param>
+	/// <param name="z">Z（平移）</param>
+	/// <param name="theta1">绕序列第1个轴的旋转角（默认序列 XYZ 时即绕X轴）</param>
+	/// <param name="theta2">绕序列第2个轴的旋转角（默认序列 XYZ 时即绕Y轴）</param>
+	/// <param name="theta3">绕序列第3个轴的旋转角（默认序列 XYZ 时即绕Z轴）</param>
 	/// <param name="rotSeq">旋转角顺序 默认按照X-Y-Z固定角坐标系（或Z-Y-X欧拉角坐标系 二者等价） </param>
 	/// <param name="angleType">角度单位 默认为degree</param>
 	/// <returns>齐次矩阵（4x4）</returns>
-	static Eigen::Matrix4d pose2HmMatrix(double x, double y, double z, double rx, double ry, double rz,
+	static Eigen::Matrix4d pose2HmMatrix(double x, double y, double z, double theta1, double theta2, double theta3,
 		const E_ROTATION_SEQUENCE& rotSeq = E_ROTATION_SEQUENCE::E_SEQ_XYZ,
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 	
@@ -277,6 +277,26 @@ private:
 	/// 校验4x4齐次矩阵（旋转块合法且最后一行为[0 0 0 1]）
 	/// </summary>
 	static bool isValidHmMatrix(const Eigen::Matrix4d& hmMatrix);
+
+	/// <summary>
+	/// 构造绕单个坐标轴旋转的矩阵（axis：0 = X，1 = Y，2 = Z）
+	/// </summary>
+	static Eigen::Matrix3d buildAxisRotationMatrix(int axis, double angle);
+
+	/// <summary>
+	/// 规范序列 XYZ 的反解：R = Rz(theta3) * Ry(theta2) * Rx(theta1)
+	/// </summary>
+	static bool canonicalXYZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec);
+
+	/// <summary>
+	/// 规范序列 ZXZ 的反解：R = Rz(theta3) * Rx(theta2) * Rz(theta1)
+	/// </summary>
+	static bool canonicalZXZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec);
+
+	/// <summary>
+	/// 构造把指定轴顺序共轭到规范序列的带符号置换矩阵（行列式为 +1），并给出三个角度的符号
+	/// </summary>
+	static Eigen::Matrix3d buildSequencePermutation(int firstAxis, int secondAxis, int thirdAxis, Eigen::Vector3d& angleSigns);
 };
 
 #endif // !TRANSFORMATION_EG_H

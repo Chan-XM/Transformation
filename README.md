@@ -1,7 +1,25 @@
 # RobotPose / Transformation
 
-三维空间中**位姿**（X/Y/Z + Rx/Ry/Rz）与**旋转矩阵**、**齐次矩阵**、**Rodrigues 旋转向量**之间的相互转换，
-以及齐次矩阵求逆、位姿复合、位姿插值。提供 Eigen 与 OpenCV 两套实现，接口一一对应。
+三维空间中**位姿**（X/Y/Z + 三个旋转分量）与**旋转矩阵**、**齐次矩阵**、**Rodrigues 旋转向量**之间的相互转换，
+以及齐次矩阵求逆、位姿复合、位姿插值。支持 **12 种旋转序列**，提供 Eigen 与 OpenCV 两套实现，接口一一对应。
+
+## 旋转序列
+
+`E_ROTATION_SEQUENCE` 定义了 12 种旋转顺序。角度一律按**顺序位置**解释：
+`theta1` 绕序列第 1 个轴、`theta2` 第 2 个、`theta3` 第 3 个，且三次旋转都绕**固定坐标系**中的轴进行，
+因此 `R = Rc(theta3) · Rb(theta2) · Ra(theta1)`。
+
+| 类型 | 序列 | 说明 |
+| --- | --- | --- |
+| Tait-Bryan（6 种） | XYZ、XZY、YXZ、YZX、ZXY、ZYX | 三个轴互不相同；等价于反序的内旋欧拉角（如 XYZ ≡ Z-Y-X 欧拉角） |
+| Proper Euler（6 种） | XYX、XZX、YXY、YZY、ZXZ、ZYZ | 首尾同轴；`theta1` 与 `theta3` 绕同一个轴 |
+
+因为参数按顺序位置解释，`S_POSE` 的 `Rx / Ry / Rz` 含义随序列变化：默认序列 XYZ 下依次是绕
+X / Y / Z 轴的转角，换成 ZYX 时则依次是绕 Z / Y / X 轴的转角。万向锁位置也随类型不同：
+Tait-Bryan 在 `theta2 = ±90°`，Proper Euler 在 `theta2 = 0° / 180°`。
+
+> 实现方式：正向按序列查表相乘；反向不逐个序列写公式，而是用带符号置换把任意序列**共轭**到
+> 两个规范序列（Tait-Bryan → XYZ，Proper Euler → ZXZ）再复用同一套反解，万向锁判断也随之复用。
 
 ## 目录结构
 
@@ -15,7 +33,7 @@ Transformation/
 │   └── transformation_cv.{h,cpp}   OpenCV 实现
 ├── demo/                           使用示例 TransformationDemo
 │   └── main.cpp
-├── tests/                          回归测试 TransformationTest（144 组断言 + 9900 次循环迭代）
+├── tests/                          回归测试 TransformationTest（232 组断言 + 19500 次循环迭代）
 │   ├── transformation_test.cpp
 │   └── README.md                   用例清单与约定说明
 └── build/                          构建产物（CMake 生成，已被 .gitignore 忽略）

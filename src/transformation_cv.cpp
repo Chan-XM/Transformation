@@ -20,43 +20,21 @@ double CTransformation_CV::radian2Degree(double radian)
     return radian * TRANSFORM_CONST::DEG_PER_RAD;
 }
 
-cv::Mat CTransformation_CV::rotDegree2Matrix(double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq)
+cv::Mat CTransformation_CV::rotDegree2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq)
 {
-    rx = degree2Radian(rx);
-    ry = degree2Radian(ry);
-    rz = degree2Radian(rz);
-
-    return rotRadian2Matrix(rx, ry, rz, rotSeq);
+    return rotRadian2Matrix(degree2Radian(theta1), degree2Radian(theta2), degree2Radian(theta3), rotSeq);
 }
 
-cv::Mat CTransformation_CV::rotRadian2Matrix(double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq)
+cv::Mat CTransformation_CV::rotRadian2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq)
 {
-    cv::Mat rotX = (cv::Mat_<double>(3, 3) <<
-        1, 0, 0,
-        0, cos(rx), -sin(rx),
-        0, sin(rx), cos(rx));
+    // 固定角坐标系：依次绕序列给定的三个固定轴旋转 theta1 / theta2 / theta3，
+    // 后作用的旋转左乘，因此 R = Rc(theta3) * Rb(theta2) * Ra(theta1)
+    int firstAxis = 0, secondAxis = 1, thirdAxis = 2;
+    rotationSequenceAxes(rotSeq, firstAxis, secondAxis, thirdAxis);
 
-    cv::Mat rotY = (cv::Mat_<double>(3, 3) <<
-        cos(ry), 0, sin(ry),
-        0, 1, 0,
-        -sin(ry), 0, cos(ry));
-
-    cv::Mat rotZ = (cv::Mat_<double>(3, 3) <<
-        cos(rz), -sin(rz), 0,
-        sin(rz), cos(rz), 0,
-        0, 0, 1);
-
-    // 固定角坐标系：XYZ 对应 R = Rz * Ry * Rx，ZYX 对应 R = Rx * Ry * Rz
-    // 枚举只有这两个取值，非 XYZ 即按 ZYX 处理（与逆变换 rotMatrix2RotRadian 一致）
-    cv::Mat rotationMatrix;
-    if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_XYZ) {
-        rotationMatrix = rotZ * rotY * rotX;
-    }
-    else {
-        rotationMatrix = rotX * rotY * rotZ;
-    }
-
-    return rotationMatrix;
+    return buildAxisRotationMatrix(thirdAxis, theta3)
+        * buildAxisRotationMatrix(secondAxis, theta2)
+        * buildAxisRotationMatrix(firstAxis, theta1);
 }
 
 cv::Vec3d CTransformation_CV::rotMatrix2RotDegree(const cv::Mat& matrix, const E_ROTATION_SEQUENCE& rotSeq)
@@ -101,71 +79,35 @@ bool CTransformation_CV::rotMatrix2RotRadian(const cv::Mat& matrix, const E_ROTA
         return false;
     }
 
-    const double R11 = matrix64.at<double>(0, 0);
-    const double R12 = matrix64.at<double>(0, 1);
-    const double R13 = matrix64.at<double>(0, 2);
-    const double R21 = matrix64.at<double>(1, 0);
-    const double R22 = matrix64.at<double>(1, 1);
-    const double R23 = matrix64.at<double>(1, 2);
-    const double R31 = matrix64.at<double>(2, 0);
-    const double R32 = matrix64.at<double>(2, 1);
-    const double R33 = matrix64.at<double>(2, 2);
+    // 12 种序列不各写一套公式，而是用带符号置换把任意序列共轭到两个规范序列之一：
+    //   Tait-Bryan（三轴互不相同）  -> 规范 XYZ
+    //   Proper Euler（首尾同轴）    -> 规范 ZXZ
+    // 置换矩阵的行列式取 +1（纯旋转），因此共轭不改变旋转角的大小，只需还原符号。
+    int firstAxis = 0, secondAxis = 1, thirdAxis = 2;
+    rotationSequenceAxes(rotSeq, firstAxis, secondAxis, thirdAxis);
 
-    // 统一用 rx / ry / rz 命名，避免两个分支里变量语义互换造成误读
-    double rx = 0.0, ry = 0.0, rz = 0.0;
+    cv::Vec3d angleSigns(1.0, 1.0, 1.0);
+    const cv::Mat permutation = buildSequencePermutation(firstAxis, secondAxis, thirdAxis, angleSigns);
 
-    // E_ROTATION_SEQUENCE 只有 XYZ / ZYX 两个取值，非 XYZ 即按 ZYX 处理，
-    // 与正变换 rotRadian2Matrix() 的分支划分保持一致
-    if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_XYZ)
+    const cv::Mat canonicalMatrix = permutation * matrix64 * permutation.t();
+
+    cv::Vec3d canonicalAngles;
+    const bool properEuler = (firstAxis == thirdAxis);
+    const bool ok = properEuler
+        ? canonicalZXZ2Angles(canonicalMatrix, canonicalAngles)
+        : canonicalXYZ2Angles(canonicalMatrix, canonicalAngles);
+    if (!ok)
     {
-        ry = std::atan2(-R31, std::sqrt(R11 * R11 + R21 * R21));
-
-        if (std::abs(ry - M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
-        {
-            ry = M_PI / 2;
-            rz = 0.0;
-            rx = std::atan2(R12, R22);
-        }
-        else if (std::abs(ry + M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
-        {
-            ry = -M_PI / 2;
-            rz = 0.0;
-            rx = -std::atan2(R12, R22);
-        }
-        else
-        {
-            rz = std::atan2(R21 / std::cos(ry), R11 / std::cos(ry));
-            rx = std::atan2(R32 / std::cos(ry), R33 / std::cos(ry));
-        }
-    }
-    else	// ZYX；未考虑到 R11、R13 为 0 时，解存在退化的问题
-    {
-        ry = std::atan2(R13, std::sqrt(R11 * R11 + R12 * R12));
-
-        if (std::abs(ry - M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
-        {
-            ry = M_PI / 2;
-            rx = 0.0;
-            rz = std::atan2(R32, R22);
-        }
-        else if (std::abs(ry + M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
-        {
-            ry = -M_PI / 2;
-            rx = 0.0;
-            rz = -std::atan2(R32, R22);
-        }
-        else
-        {
-            rx = std::atan2(-R23 / std::cos(ry), R33 / std::cos(ry));
-            rz = std::atan2(-R12 / std::cos(ry), R11 / std::cos(ry));
-        }
+        return false;
     }
 
-    rotVec = cv::Vec3d(rx, ry, rz);
+    rotVec = cv::Vec3d(canonicalAngles[0] * angleSigns[0],
+        canonicalAngles[1] * angleSigns[1],
+        canonicalAngles[2] * angleSigns[2]);
     return true;
 }
 
-cv::Mat CTransformation_CV::pose2HmMatrix(double x, double y, double z, double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
+cv::Mat CTransformation_CV::pose2HmMatrix(double x, double y, double z, double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
 {
     cv::Mat hmMatrix = cv::Mat::eye(4, 4, CV_64F);
 
@@ -173,11 +115,11 @@ cv::Mat CTransformation_CV::pose2HmMatrix(double x, double y, double z, double r
 
     if (angleType == E_ANGLE_TYPE::E_TYPE_DEGREE)
     {
-        rotMatrix = rotDegree2Matrix(rx, ry, rz, rotSeq);
+        rotMatrix = rotDegree2Matrix(theta1, theta2, theta3, rotSeq);
     }
     else
     {
-        rotMatrix = rotRadian2Matrix(rx, ry, rz, rotSeq);
+        rotMatrix = rotRadian2Matrix(theta1, theta2, theta3, rotSeq);
     }
 
     rotMatrix.copyTo(hmMatrix(cv::Rect(0, 0, 3, 3)));
@@ -455,6 +397,150 @@ void CTransformation_CV::canonicalizeNearPiAxis(cv::Vec3d& rotVec)
     }
 }
 
+// ---------------------------------------------------------------------------
+// 旋转序列的通用实现：单轴旋转矩阵、两个规范序列的反解、共轭用的带符号置换
+// ---------------------------------------------------------------------------
+cv::Mat CTransformation_CV::buildAxisRotationMatrix(int axis, double angle)
+{
+    const double c = std::cos(angle);
+    const double s = std::sin(angle);
+
+    cv::Mat rotMatrix = cv::Mat::eye(3, 3, CV_64F);
+
+    switch (axis)
+    {
+    case 0:     // X
+        rotMatrix.at<double>(1, 1) = c;     rotMatrix.at<double>(1, 2) = -s;
+        rotMatrix.at<double>(2, 1) = s;     rotMatrix.at<double>(2, 2) = c;
+        break;
+
+    case 1:     // Y
+        rotMatrix.at<double>(0, 0) = c;     rotMatrix.at<double>(0, 2) = s;
+        rotMatrix.at<double>(2, 0) = -s;    rotMatrix.at<double>(2, 2) = c;
+        break;
+
+    default:    // Z
+        rotMatrix.at<double>(0, 0) = c;     rotMatrix.at<double>(0, 1) = -s;
+        rotMatrix.at<double>(1, 0) = s;     rotMatrix.at<double>(1, 1) = c;
+        break;
+    }
+
+    return rotMatrix;
+}
+
+bool CTransformation_CV::canonicalXYZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec)
+{
+    // 规范 Tait-Bryan：R = Rz(theta3) * Ry(theta2) * Rx(theta1)
+    const double R11 = matrix64.at<double>(0, 0), R12 = matrix64.at<double>(0, 1);
+    const double R21 = matrix64.at<double>(1, 0), R22 = matrix64.at<double>(1, 1);
+    const double R31 = matrix64.at<double>(2, 0), R32 = matrix64.at<double>(2, 1), R33 = matrix64.at<double>(2, 2);
+
+    double theta1 = 0.0, theta2 = 0.0, theta3 = 0.0;
+
+    theta2 = std::atan2(-R31, std::sqrt(R11 * R11 + R21 * R21));
+
+    if (std::abs(theta2 - M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
+    {
+        // 万向锁 theta2 = +pi/2：theta1 与 theta3 只剩组合关系，取 theta3 = 0
+        theta2 = M_PI / 2;
+        theta3 = 0.0;
+        theta1 = std::atan2(R12, R22);
+    }
+    else if (std::abs(theta2 + M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
+    {
+        theta2 = -M_PI / 2;
+        theta3 = 0.0;
+        theta1 = -std::atan2(R12, R22);
+    }
+    else
+    {
+        theta3 = std::atan2(R21 / std::cos(theta2), R11 / std::cos(theta2));
+        theta1 = std::atan2(R32 / std::cos(theta2), R33 / std::cos(theta2));
+    }
+
+    rotVec = cv::Vec3d(theta1, theta2, theta3);
+    return true;
+}
+
+bool CTransformation_CV::canonicalZXZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec)
+{
+    // 规范 Proper Euler：R = Rz(theta3) * Rx(theta2) * Rz(theta1)
+    // 其中 R33 = cos(theta2)，R13 = sin(theta3)sin(theta2)，R23 = -cos(theta3)sin(theta2)，
+    // R31 = sin(theta2)sin(theta1)，R32 = sin(theta2)cos(theta1)
+    const double R11 = matrix64.at<double>(0, 0);
+    const double R13 = matrix64.at<double>(0, 2);
+    const double R21 = matrix64.at<double>(1, 0);
+    const double R23 = matrix64.at<double>(1, 2);
+    const double R31 = matrix64.at<double>(2, 0);
+    const double R32 = matrix64.at<double>(2, 1);
+    const double R33 = matrix64.at<double>(2, 2);
+
+    const double sinTheta2 = std::sqrt(R13 * R13 + R23 * R23);     // |sin(theta2)|
+
+    double theta1 = 0.0, theta2 = 0.0, theta3 = 0.0;
+
+    if (sinTheta2 < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
+    {
+        // 万向锁 theta2 = 0 或 pi：theta1 与 theta3 只剩组合关系，取 theta1 = 0
+        theta2 = (R33 > 0.0) ? 0.0 : M_PI;
+        theta1 = 0.0;
+        theta3 = std::atan2(R21, R11);
+    }
+    else
+    {
+        theta2 = std::atan2(sinTheta2, R33);                       // 落在 [0, pi]
+        theta1 = std::atan2(R31 / sinTheta2, R32 / sinTheta2);
+        theta3 = std::atan2(R13 / sinTheta2, -R23 / sinTheta2);
+    }
+
+    rotVec = cv::Vec3d(theta1, theta2, theta3);
+    return true;
+}
+
+cv::Mat CTransformation_CV::buildSequencePermutation(int firstAxis, int secondAxis, int thirdAxis, cv::Vec3d& angleSigns)
+{
+    // 目标规范轴：Tait-Bryan 用 (X, Y, Z)，Proper Euler 用 (Z, X, Z)
+    const bool properEuler = (firstAxis == thirdAxis);
+
+    const int targetFirst = properEuler ? 2 : 0;
+    const int targetSecond = properEuler ? 0 : 1;
+    const int targetThird = properEuler ? 2 : 2;
+
+    cv::Mat permutation = cv::Mat::zeros(3, 3, CV_64F);
+    permutation.at<double>(targetFirst, firstAxis) = 1.0;
+    permutation.at<double>(targetSecond, secondAxis) = 1.0;
+
+    if (!properEuler)
+    {
+        permutation.at<double>(targetThird, thirdAxis) = 1.0;
+    }
+    else
+    {
+        // 首尾同轴时第三个轴与第一个轴是同一个，剩下那个轴补到规范 Y 轴上
+        const int remainingAxis = 3 - firstAxis - secondAxis;      // 0 + 1 + 2 == 3
+        permutation.at<double>(1, remainingAxis) = 1.0;
+    }
+
+    // 必须是纯旋转（行列式为 +1）：为 -1 时把第一个轴对应的列取反
+    if (cv::determinant(permutation) < 0.0)
+    {
+        for (int row = 0; row < 3; ++row)
+        {
+            permutation.at<double>(row, firstAxis) = -permutation.at<double>(row, firstAxis);
+        }
+    }
+
+    double sign0 = 0.0, sign1 = 0.0, sign2 = 0.0;
+    for (int row = 0; row < 3; ++row)
+    {
+        sign0 += permutation.at<double>(row, firstAxis);
+        sign1 += permutation.at<double>(row, secondAxis);
+        sign2 += permutation.at<double>(row, thirdAxis);
+    }
+    angleSigns = cv::Vec3d(sign0, sign1, sign2);
+
+    return permutation;
+}
 // ---------------------------------------------------------------------------
 // 齐次矩阵求逆 / 位姿求逆
 // ---------------------------------------------------------------------------

@@ -16,6 +16,7 @@
 #include <iostream>
 #include <iomanip>
 #include <sstream>
+#include <string>
 #include <random>
 #include <cmath>
 #include <algorithm>
@@ -47,7 +48,7 @@ namespace
 	class CLoopCheck
 	{
 	public:
-		explicit CLoopCheck(const char* name) : name_(name) {}
+		explicit CLoopCheck(std::string name) : name_(name) {}
 
 		/// 记录一次迭代的结果
 		void record(bool ok, int iteration)
@@ -80,7 +81,7 @@ namespace
 		}
 
 	private:
-		const char* name_;
+		std::string name_;
 		int recorded_ = 0;
 		int failed_ = 0;
 		int firstFailedIteration_ = -1;
@@ -796,6 +797,19 @@ static void test_near_pi_axis_sign()
 }
 
 // 便于把 Eigen 矩阵与 cv::Mat 做对比
+static cv::Mat eigenToCvMat3(const Eigen::Matrix3d& matrix)
+{
+	cv::Mat out(3, 3, CV_64F);
+	for (int r = 0; r < 3; ++r)
+	{
+		for (int c = 0; c < 3; ++c)
+		{
+			out.at<double>(r, c) = matrix(r, c);
+		}
+	}
+	return out;
+}
+
 static cv::Mat eigenToCvMat4(const Eigen::Matrix4d& matrix)
 {
 	cv::Mat out(4, 4, CV_64F);
@@ -1134,6 +1148,139 @@ static void test_pose_operators()
 }
 
 // ===========================================================================
+// 12 种旋转序列
+// ===========================================================================
+static void test_all_rotation_sequences()
+{
+	section("EG/CV: 12 种旋转序列");
+
+	// 期望的轴顺序与类型在此硬编码，用于交叉验证 common.h 里的查询辅助
+	struct S_SEQUENCE_CASE
+	{
+		E_ROTATION_SEQUENCE RotSeq;
+		const char* Name;
+		int Axis[3];
+		bool TaitBryan;
+	};
+
+	const S_SEQUENCE_CASE cases[] =
+	{
+		{ E_ROTATION_SEQUENCE::E_SEQ_XYZ, "XYZ", { 0, 1, 2 }, true },
+		{ E_ROTATION_SEQUENCE::E_SEQ_XZY, "XZY", { 0, 2, 1 }, true },
+		{ E_ROTATION_SEQUENCE::E_SEQ_YXZ, "YXZ", { 1, 0, 2 }, true },
+		{ E_ROTATION_SEQUENCE::E_SEQ_YZX, "YZX", { 1, 2, 0 }, true },
+		{ E_ROTATION_SEQUENCE::E_SEQ_ZXY, "ZXY", { 2, 0, 1 }, true },
+		{ E_ROTATION_SEQUENCE::E_SEQ_ZYX, "ZYX", { 2, 1, 0 }, true },
+		{ E_ROTATION_SEQUENCE::E_SEQ_XYX, "XYX", { 0, 1, 0 }, false },
+		{ E_ROTATION_SEQUENCE::E_SEQ_XZX, "XZX", { 0, 2, 0 }, false },
+		{ E_ROTATION_SEQUENCE::E_SEQ_YXY, "YXY", { 1, 0, 1 }, false },
+		{ E_ROTATION_SEQUENCE::E_SEQ_YZY, "YZY", { 1, 2, 1 }, false },
+		{ E_ROTATION_SEQUENCE::E_SEQ_ZXZ, "ZXZ", { 2, 0, 2 }, false },
+		{ E_ROTATION_SEQUENCE::E_SEQ_ZYZ, "ZYZ", { 2, 1, 2 }, false }
+	};
+
+	double maxForwardErr = 0.0;
+	double maxRoundErr = 0.0;
+	double maxParityErr = 0.0;
+	double maxGimbalErr = 0.0;
+
+	for (const S_SEQUENCE_CASE& item : cases)
+	{
+		const std::string seqName = item.Name;
+
+		// ---- 查询辅助与枚举定义一致 ----
+		int firstAxis = -1, secondAxis = -1, thirdAxis = -1;
+		rotationSequenceAxes(item.RotSeq, firstAxis, secondAxis, thirdAxis);
+		CHECK(firstAxis == item.Axis[0] && secondAxis == item.Axis[1] && thirdAxis == item.Axis[2]);
+		CHECK(std::string(rotationSequenceName(item.RotSeq)) == seqName);
+		CHECK(isTaitBryanSequence(item.RotSeq) == item.TaitBryan);
+
+		CLoopCheck roundCheck("往返失败，序列 " + seqName);
+		CLoopCheck parityCheck("EG 与 CV 结果不一致，序列 " + seqName);
+
+		for (int i = 0; i < 300; ++i)
+		{
+			const double theta1 = uniform(-180.0, 180.0);
+			const double theta3 = uniform(-180.0, 180.0);
+			// 避开万向锁：Tait-Bryan 在 theta2 = ±90 度，Proper Euler 在 theta2 = 0 / 180 度
+			const double theta2 = item.TaitBryan ? uniform(-85.0, 85.0) : uniform(5.0, 175.0);
+
+			// 1) 正向：与独立写法的逐个轴角旋转相乘对比（绕过库里的查表实现）
+			const double angles[3] = { theta1, theta2, theta3 };
+			Eigen::Matrix3d expected = Eigen::Matrix3d::Identity();
+			for (int k = 0; k < 3; ++k)
+			{
+				Eigen::Vector3d axis = Eigen::Vector3d::Zero();
+				axis[item.Axis[k]] = 1.0;
+				expected = Eigen::AngleAxisd(CTransformation_EG::degree2Radian(angles[k]), axis).toRotationMatrix() * expected;
+			}
+
+			const Eigen::Matrix3d egMatrix = CTransformation_EG::rotDegree2Matrix(theta1, theta2, theta3, item.RotSeq);
+			maxForwardErr = std::max(maxForwardErr, (egMatrix - expected).norm());
+
+			// 2) 往返：解回角度后重建矩阵
+			Eigen::Vector3d egAngles;
+			const bool roundOk = CTransformation_EG::rotMatrix2RotDegree(egMatrix, item.RotSeq, egAngles);
+			roundCheck.record(roundOk, i);
+			if (roundOk)
+			{
+				const Eigen::Matrix3d rebuild = CTransformation_EG::rotDegree2Matrix(egAngles[0], egAngles[1], egAngles[2], item.RotSeq);
+				maxRoundErr = std::max(maxRoundErr, (rebuild - egMatrix).norm());
+			}
+
+			// 3) EG 与 CV 一致
+			const cv::Mat cvMatrix = CTransformation_CV::rotDegree2Matrix(theta1, theta2, theta3, item.RotSeq);
+			maxParityErr = std::max(maxParityErr, cv::norm(cvMatrix - eigenToCvMat3(egMatrix)));
+
+			cv::Vec3d cvAngles;
+			const bool cvOk = CTransformation_CV::rotMatrix2RotDegree(cvMatrix, item.RotSeq, cvAngles);
+			parityCheck.record(cvOk, i);
+			if (cvOk)
+			{
+				const cv::Mat cvRebuild = CTransformation_CV::rotDegree2Matrix(cvAngles[0], cvAngles[1], cvAngles[2], item.RotSeq);
+				maxParityErr = std::max(maxParityErr, cv::norm(cvRebuild - cvMatrix));
+			}
+		}
+
+		CHECK_LOOP(roundCheck);
+		CHECK_LOOP(parityCheck);
+
+		// ---- 万向锁：只要求矩阵可重建 ----
+		const double gimbalValues[2] = { item.TaitBryan ? 90.0 : 0.0, item.TaitBryan ? -90.0 : 180.0 };
+		for (int g = 0; g < 2; ++g)
+		{
+			CLoopCheck gimbalCheck("万向锁（theta2 = " + std::to_string(gimbalValues[g]) + " 度）失败，序列 " + seqName);
+
+			for (int i = 0; i < 100; ++i)
+			{
+				const double theta1 = uniform(-180.0, 180.0);
+				const double theta3 = uniform(-180.0, 180.0);
+				const Eigen::Matrix3d rotMatrix = CTransformation_EG::rotDegree2Matrix(theta1, gimbalValues[g], theta3, item.RotSeq);
+
+				Eigen::Vector3d angles;
+				const bool ok = CTransformation_EG::rotMatrix2RotDegree(rotMatrix, item.RotSeq, angles);
+				gimbalCheck.record(ok, i);
+				if (ok)
+				{
+					const Eigen::Matrix3d rebuild = CTransformation_EG::rotDegree2Matrix(angles[0], angles[1], angles[2], item.RotSeq);
+					maxGimbalErr = std::max(maxGimbalErr, (rebuild - rotMatrix).norm());
+				}
+			}
+
+			CHECK_LOOP(gimbalCheck);
+		}
+	}
+
+	info("正向对独立实现最大误差", maxForwardErr);
+	info("往返重建最大误差", maxRoundErr);
+	info("EG 与 CV 最大差异", maxParityErr);
+	info("万向锁重建最大误差", maxGimbalErr);
+	CHECK(maxForwardErr < 1e-12);
+	CHECK(maxRoundErr < 1e-9);
+	CHECK(maxParityErr < 1e-9);
+	CHECK(maxGimbalErr < 1e-9);
+}
+// ===========================================================================
 int main()
 {
 	std::cout << std::setprecision(6) << std::boolalpha;
@@ -1162,6 +1309,7 @@ int main()
 	test_cv_rodrigues_pose_angle_type();
 
 	test_eg_cv_consistency();
+	test_all_rotation_sequences();
 
 	test_euler_validation();
 	test_hm_matrix_validation();

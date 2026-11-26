@@ -22,35 +22,22 @@ double CTransformation_EG::radian2Degree(double radian)
 	return radian * TRANSFORM_CONST::DEG_PER_RAD;
 }
 
-Eigen::Matrix3d CTransformation_EG::rotDegree2Matrix(double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq)
+Eigen::Matrix3d CTransformation_EG::rotDegree2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq)
 {
-	rx = degree2Radian(rx);
-	ry = degree2Radian(ry);
-	rz = degree2Radian(rz);
-
-	return CTransformation_EG::rotRadian2Matrix(rx, ry, rz, rotSeq);
+	return CTransformation_EG::rotRadian2Matrix(
+		degree2Radian(theta1), degree2Radian(theta2), degree2Radian(theta3), rotSeq);
 }
 
-Eigen::Matrix3d CTransformation_EG::rotRadian2Matrix(double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq)
+Eigen::Matrix3d CTransformation_EG::rotRadian2Matrix(double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq)
 {
-	Eigen::Matrix3d rotationMatrix;
+	// 固定角坐标系：依次绕序列给定的三个固定轴旋转 theta1 / theta2 / theta3，
+	// 后作用的旋转左乘，因此 R = Rc(theta3) * Rb(theta2) * Ra(theta1)
+	int firstAxis = 0, secondAxis = 1, thirdAxis = 2;
+	rotationSequenceAxes(rotSeq, firstAxis, secondAxis, thirdAxis);
 
-	Eigen::AngleAxisd rotX(Eigen::AngleAxisd(rx, Eigen::Vector3d::UnitX()));
-	Eigen::AngleAxisd rotY(Eigen::AngleAxisd(ry, Eigen::Vector3d::UnitY()));
-	Eigen::AngleAxisd rotZ(Eigen::AngleAxisd(rz, Eigen::Vector3d::UnitZ()));
-
-	// 固定角坐标系：XYZ 对应 R = Rz * Ry * Rx，ZYX 对应 R = Rx * Ry * Rz
-	// 枚举只有这两个取值，非 XYZ 即按 ZYX 处理（与逆变换 rotMatrix2RotRadian 一致）
-	if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_XYZ)
-	{
-		rotationMatrix = rotZ * rotY * rotX;
-	}
-	else
-	{
-		rotationMatrix = rotX * rotY * rotZ;
-	}
-
-	return rotationMatrix;
+	return buildAxisRotationMatrix(thirdAxis, theta3)
+		* buildAxisRotationMatrix(secondAxis, theta2)
+		* buildAxisRotationMatrix(firstAxis, theta1);
 }
 
 Eigen::Vector3d CTransformation_EG::rotMatrix2RotDegree(const Eigen::Matrix3d& matrix, const E_ROTATION_SEQUENCE& rotSeq)
@@ -89,66 +76,36 @@ bool CTransformation_EG::rotMatrix2RotRadian(const Eigen::Matrix3d& matrix, cons
 		return false;
 	}
 
-	double R11, R12, R13, R21, R22, R23, R31, R32, R33;
-	R11 = matrix(0, 0);		R12 = matrix(0, 1);		R13 = matrix(0, 2);
-	R21 = matrix(1, 0);		R22 = matrix(1, 1);		R23 = matrix(1, 2);
-	R31 = matrix(2, 0);		R32 = matrix(2, 1);		R33 = matrix(2, 2);
+	// 12 种序列不各写一套公式，而是用带符号置换把任意序列共轭到两个规范序列之一：
+	//   Tait-Bryan（三轴互不相同）  -> 规范 XYZ
+	//   Proper Euler（首尾同轴）    -> 规范 ZXZ
+	// 置换矩阵的行列式取 +1（纯旋转），因此共轭不改变旋转角的大小，只需还原符号。
+	// 共轭后万向锁的位置也随之落在规范序列的判断上，无需为每种序列单独处理。
+	int firstAxis = 0, secondAxis = 1, thirdAxis = 2;
+	rotationSequenceAxes(rotSeq, firstAxis, secondAxis, thirdAxis);
 
-	// 统一用 rx / ry / rz 命名，避免两个分支里变量语义互换造成误读
-	double rx = 0.0, ry = 0.0, rz = 0.0;
+	Eigen::Vector3d angleSigns = Eigen::Vector3d::Ones();
+	const Eigen::Matrix3d permutation = buildSequencePermutation(firstAxis, secondAxis, thirdAxis, angleSigns);
 
-	// E_ROTATION_SEQUENCE 只有 XYZ / ZYX 两个取值，非 XYZ 即按 ZYX 处理，
-	// 与正变换 rotRadian2Matrix() 的分支划分保持一致
-	if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_XYZ)
+	const Eigen::Matrix3d canonicalMatrix = permutation * matrix * permutation.transpose();
+
+	Eigen::Vector3d canonicalAngles = Eigen::Vector3d::Zero();
+	const bool properEuler = (firstAxis == thirdAxis);
+	const bool ok = properEuler
+		? canonicalZXZ2Angles(canonicalMatrix, canonicalAngles)
+		: canonicalXYZ2Angles(canonicalMatrix, canonicalAngles);
+	if (!ok)
 	{
-		ry = std::atan2(-R31, std::sqrt(R11 * R11 + R21 * R21));
-
-		if (std::abs(ry - M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
-		{
-			ry = M_PI / 2;
-			rz = 0.0;
-			rx = std::atan2(R12, R22);
-		}
-		else if (std::abs(ry + M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
-		{
-			ry = -M_PI / 2;
-			rz = 0.0;
-			rx = -std::atan2(R12, R22);
-		}
-		else
-		{
-			rz = std::atan2(R21 / std::cos(ry), R11 / std::cos(ry));
-			rx = std::atan2(R32 / std::cos(ry), R33 / std::cos(ry));
-		}
-	}
-	else	// ZYX；未考虑到 R11、R13 为 0 时，解存在退化的问题
-	{
-		ry = std::atan2(R13, std::sqrt(R11 * R11 + R12 * R12));
-
-		if (std::abs(ry - M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
-		{
-			ry = M_PI / 2;
-			rx = 0.0;
-			rz = std::atan2(R32, R22);
-		}
-		else if (std::abs(ry + M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
-		{
-			ry = -M_PI / 2;
-			rx = 0.0;
-			rz = -std::atan2(R32, R22);
-		}
-		else
-		{
-			rx = std::atan2(-R23 / std::cos(ry), R33 / std::cos(ry));
-			rz = std::atan2(-R12 / std::cos(ry), R11 / std::cos(ry));
-		}
+		return false;
 	}
 
-	rotVec = Eigen::Vector3d(rx, ry, rz);
+	rotVec = Eigen::Vector3d(canonicalAngles[0] * angleSigns[0],
+		canonicalAngles[1] * angleSigns[1],
+		canonicalAngles[2] * angleSigns[2]);
 	return true;
 }
 
-Eigen::Matrix4d CTransformation_EG::pose2HmMatrix(double x, double y, double z, double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
+Eigen::Matrix4d CTransformation_EG::pose2HmMatrix(double x, double y, double z, double theta1, double theta2, double theta3, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
 {
 	Eigen::Matrix4d hmMatrix = Eigen::Matrix4d::Identity();
 
@@ -156,11 +113,11 @@ Eigen::Matrix4d CTransformation_EG::pose2HmMatrix(double x, double y, double z, 
 
 	if (angleType == E_ANGLE_TYPE::E_TYPE_DEGREE)
 	{
-		rotMatrix = rotDegree2Matrix(rx, ry, rz, rotSeq);
+		rotMatrix = rotDegree2Matrix(theta1, theta2, theta3, rotSeq);
 	}
 	else
 	{
-		rotMatrix = rotRadian2Matrix(rx, ry, rz, rotSeq);
+		rotMatrix = rotRadian2Matrix(theta1, theta2, theta3, rotSeq);
 	}
 
 	hmMatrix.block<3, 3>(0, 0) = rotMatrix;
@@ -419,6 +376,144 @@ bool CTransformation_EG::isValidHmMatrix(const Eigen::Matrix4d& hmMatrix)
 	return isValidRotationMatrix(hmMatrix.block<3, 3>(0, 0));
 }
 
+// ---------------------------------------------------------------------------
+// 旋转序列的通用实现：单轴旋转矩阵、两个规范序列的反解、共轭用的带符号置换
+// ---------------------------------------------------------------------------
+Eigen::Matrix3d CTransformation_EG::buildAxisRotationMatrix(int axis, double angle)
+{
+	const double c = std::cos(angle);
+	const double s = std::sin(angle);
+
+	Eigen::Matrix3d rotMatrix = Eigen::Matrix3d::Identity();
+
+	switch (axis)
+	{
+	case 0:		// X
+		rotMatrix(1, 1) = c;	rotMatrix(1, 2) = -s;
+		rotMatrix(2, 1) = s;	rotMatrix(2, 2) = c;
+		break;
+
+	case 1:		// Y
+		rotMatrix(0, 0) = c;	rotMatrix(0, 2) = s;
+		rotMatrix(2, 0) = -s;	rotMatrix(2, 2) = c;
+		break;
+
+	default:	// Z
+		rotMatrix(0, 0) = c;	rotMatrix(0, 1) = -s;
+		rotMatrix(1, 0) = s;	rotMatrix(1, 1) = c;
+		break;
+	}
+
+	return rotMatrix;
+}
+
+bool CTransformation_EG::canonicalXYZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec)
+{
+	// 规范 Tait-Bryan：R = Rz(theta3) * Ry(theta2) * Rx(theta1)
+	const double R11 = matrix(0, 0), R12 = matrix(0, 1);
+	const double R21 = matrix(1, 0), R22 = matrix(1, 1);
+	const double R31 = matrix(2, 0), R32 = matrix(2, 1), R33 = matrix(2, 2);
+
+	double theta1 = 0.0, theta2 = 0.0, theta3 = 0.0;
+
+	theta2 = std::atan2(-R31, std::sqrt(R11 * R11 + R21 * R21));
+
+	if (std::abs(theta2 - M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
+	{
+		// 万向锁 theta2 = +pi/2：theta1 与 theta3 只剩组合关系，取 theta3 = 0
+		theta2 = M_PI / 2;
+		theta3 = 0.0;
+		theta1 = std::atan2(R12, R22);
+	}
+	else if (std::abs(theta2 + M_PI / 2) < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
+	{
+		theta2 = -M_PI / 2;
+		theta3 = 0.0;
+		theta1 = -std::atan2(R12, R22);
+	}
+	else
+	{
+		theta3 = std::atan2(R21 / std::cos(theta2), R11 / std::cos(theta2));
+		theta1 = std::atan2(R32 / std::cos(theta2), R33 / std::cos(theta2));
+	}
+
+	rotVec = Eigen::Vector3d(theta1, theta2, theta3);
+	return true;
+}
+
+bool CTransformation_EG::canonicalZXZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec)
+{
+	// 规范 Proper Euler：R = Rz(theta3) * Rx(theta2) * Rz(theta1)
+	// 其中 R33 = cos(theta2)，R13 = sin(theta3)sin(theta2)，R23 = -cos(theta3)sin(theta2)，
+	// R31 = sin(theta2)sin(theta1)，R32 = sin(theta2)cos(theta1)
+	const double R11 = matrix(0, 0);
+	const double R13 = matrix(0, 2);
+	const double R21 = matrix(1, 0);
+	const double R23 = matrix(1, 2);
+	const double R31 = matrix(2, 0);
+	const double R32 = matrix(2, 1);
+	const double R33 = matrix(2, 2);
+
+	const double sinTheta2 = std::sqrt(R13 * R13 + R23 * R23);		// |sin(theta2)|
+
+	double theta1 = 0.0, theta2 = 0.0, theta3 = 0.0;
+
+	if (sinTheta2 < TRANSFORM_TOL::BRANCH_GIMBAL_LOCK)
+	{
+		// 万向锁 theta2 = 0 或 pi：theta1 与 theta3 只剩组合关系，取 theta1 = 0
+		theta2 = (R33 > 0.0) ? 0.0 : M_PI;
+		theta1 = 0.0;
+		theta3 = std::atan2(R21, R11);
+	}
+	else
+	{
+		theta2 = std::atan2(sinTheta2, R33);						// 落在 [0, pi]
+		theta1 = std::atan2(R31 / sinTheta2, R32 / sinTheta2);
+		theta3 = std::atan2(R13 / sinTheta2, -R23 / sinTheta2);
+	}
+
+	rotVec = Eigen::Vector3d(theta1, theta2, theta3);
+	return true;
+}
+
+Eigen::Matrix3d CTransformation_EG::buildSequencePermutation(int firstAxis, int secondAxis, int thirdAxis, Eigen::Vector3d& angleSigns)
+{
+	// 目标规范轴：Tait-Bryan 用 (X, Y, Z)，Proper Euler 用 (Z, X, Z)
+	// （Proper Euler 首尾同轴，第一个与第三个因子都绕 Z 轴）
+	const bool properEuler = (firstAxis == thirdAxis);
+
+	const int targetFirst = properEuler ? 2 : 0;
+	const int targetSecond = properEuler ? 0 : 1;
+	const int targetThird = properEuler ? 2 : 2;
+
+	Eigen::Matrix3d permutation = Eigen::Matrix3d::Zero();
+	permutation(targetFirst, firstAxis) = 1.0;
+	permutation(targetSecond, secondAxis) = 1.0;
+
+	if (!properEuler)
+	{
+		permutation(targetThird, thirdAxis) = 1.0;
+	}
+	else
+	{
+		// 首尾同轴时第三个轴与第一个轴是同一个，剩下那个轴补到规范 Y 轴上
+		const int remainingAxis = 3 - firstAxis - secondAxis;		// 0 + 1 + 2 == 3
+		permutation(1, remainingAxis) = 1.0;
+	}
+
+	// 必须是纯旋转（行列式为 +1）：为 -1 时把第一个轴对应的列取反，
+	// 此时该轴在规范坐标系里的角度取反，由 angleSigns 记录并在最后还原
+	if (permutation.determinant() < 0.0)
+	{
+		permutation.col(firstAxis) = -permutation.col(firstAxis);
+	}
+
+	angleSigns[0] = permutation.col(firstAxis).sum();
+	angleSigns[1] = permutation.col(secondAxis).sum();
+	angleSigns[2] = permutation.col(thirdAxis).sum();
+
+	return permutation;
+}
 // ---------------------------------------------------------------------------
 // 齐次矩阵求逆 / 位姿求逆
 // ---------------------------------------------------------------------------

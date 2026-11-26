@@ -46,26 +46,36 @@ int main()
 	}
 
 	// =======================================================================
-	// 2) 旋转角 <-> 旋转矩阵（固定角坐标系的两种顺序）
+	// 2) 旋转角 <-> 旋转矩阵（12 种旋转序列）
+	// 角度按顺序位置解释：theta1 绕序列第 1 个轴，theta2 第 2 个，theta3 第 3 个
 	// =======================================================================
-	std::cout << std::endl << "== 2) 旋转角 <-> 旋转矩阵 ==" << std::endl;
+	std::cout << std::endl << "== 2) 旋转角 <-> 旋转矩阵（12 种序列）==" << std::endl;
+	std::cout << "  theta1=30, theta2=45, theta3=60（度），固定角坐标系" << std::endl;
 
-	const double angleX = 30.0, angleY = 45.0, angleZ = 60.0;
-	for (int i = 0; i < 2; ++i)
+	const E_ROTATION_SEQUENCE sequences[] =
 	{
-		const E_ROTATION_SEQUENCE rotSeq = (i == 0)
-			? E_ROTATION_SEQUENCE::E_SEQ_XYZ
-			: E_ROTATION_SEQUENCE::E_SEQ_ZYX;
-		const char* seqName = (i == 0) ? "XYZ（等价 Z-Y-X 欧拉角）" : "ZYX（等价 X-Y-Z 欧拉角）";
+		E_ROTATION_SEQUENCE::E_SEQ_XYZ, E_ROTATION_SEQUENCE::E_SEQ_XZY,
+		E_ROTATION_SEQUENCE::E_SEQ_YXZ, E_ROTATION_SEQUENCE::E_SEQ_YZX,
+		E_ROTATION_SEQUENCE::E_SEQ_ZXY, E_ROTATION_SEQUENCE::E_SEQ_ZYX,
+		E_ROTATION_SEQUENCE::E_SEQ_XYX, E_ROTATION_SEQUENCE::E_SEQ_XZX,
+		E_ROTATION_SEQUENCE::E_SEQ_YXY, E_ROTATION_SEQUENCE::E_SEQ_YZY,
+		E_ROTATION_SEQUENCE::E_SEQ_ZXZ, E_ROTATION_SEQUENCE::E_SEQ_ZYZ
+	};
 
-		const Eigen::Matrix3d rotMatrix = CTransformation_EG::rotDegree2Matrix(angleX, angleY, angleZ, rotSeq);
+	for (const E_ROTATION_SEQUENCE rotSeq : sequences)
+	{
+		const Eigen::Matrix3d rotMatrix = CTransformation_EG::rotDegree2Matrix(30.0, 45.0, 60.0, rotSeq);
 
 		Eigen::Vector3d eulerAngles;
-		if (CTransformation_EG::rotMatrix2RotDegree(rotMatrix, rotSeq, eulerAngles))
+		if (!CTransformation_EG::rotMatrix2RotDegree(rotMatrix, rotSeq, eulerAngles))
 		{
-			std::cout << "  " << seqName << " 往返 -> ("
-				<< eulerAngles[0] << ", " << eulerAngles[1] << ", " << eulerAngles[2] << ")" << std::endl;
+			continue;
 		}
+
+		std::cout << "  " << std::left << std::setw(4) << rotationSequenceName(rotSeq)
+			<< std::setw(14) << (isTaitBryanSequence(rotSeq) ? "Tait-Bryan" : "Proper Euler")
+			<< "-> (" << eulerAngles[0] << ", " << eulerAngles[1] << ", " << eulerAngles[2] << ")"
+			<< std::endl;
 	}
 
 	// =======================================================================
@@ -94,6 +104,7 @@ int main()
 		-0.0294315865873748, 0.001054256693534112, 0.9995662410534754, 129.5884080840378,
 		0, 0, 0, 1;
 
+	// ZYX 序列下，输出的 Rx / Ry / Rz 依次是绕 Z / Y / X 轴的转角
 	S_POSE handEyePose;
 	if (CTransformation_EG::hmMatrix2Pose(handEyeMatrix, handEyePose, E_ROTATION_SEQUENCE::E_SEQ_ZYX))
 	{
