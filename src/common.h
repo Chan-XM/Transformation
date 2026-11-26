@@ -1,11 +1,27 @@
 #ifndef COMMON_H
 #define COMMON_H
 
-#include <math.h>
+#include <cmath>
 
+// 圆周率：用字面量而不是 std::acos(-1)。
+// 好处是可用于常量表达式，也不必依赖 <cmath> 里一定出现 std::acos；
+// 标准库并不保证无条件提供 M_PI，故保留 #ifndef 保护以兼容已有的定义。
 #ifndef M_PI
-#define M_PI std::acos(-1)
+#define M_PI 3.14159265358979323846
 #endif // !M_PI
+
+/// <summary>
+/// 角度与弧度的换算系数
+/// 唯一定义处：避免各处重复书写 180 / M_PI
+/// </summary>
+namespace TRANSFORM_CONST
+{
+	/// 每度对应的弧度数（度 -> 弧度）
+	constexpr double RAD_PER_DEG = M_PI / 180.0;
+
+	/// 每弧度对应的度数（弧度 -> 度）
+	constexpr double DEG_PER_RAD = 180.0 / M_PI;
+}
 
 /// <summary>
 /// 旋转角顺序

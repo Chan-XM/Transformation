@@ -18,22 +18,26 @@
 #include <Eigen/Geometry>
 #include "common.h"
 
+/// <summary>
+/// 位姿与矩阵变换（Eigen 实现）
+/// 所有接口只通过返回值报告成功与否，不向 stdout / stderr 输出任何内容
+/// </summary>
 class CTransformation_EG
 {
 public:
 	/// <summary>
 	/// 角度转弧度
 	/// </summary>
-	/// <param name="degree">角度（-180 180）</param>
-	/// <returns>弧度（-3.14 3.14）</returns>
-	static double degree2Radian(const double& degree);
+	/// <param name="degree">角度（度）；不要求归一化，也不做范围限制</param>
+	/// <returns>弧度（rad）</returns>
+	static double degree2Radian(double degree);
 
 	/// <summary>
 	/// 弧度转角度
 	/// </summary>
-	/// <param name="radian">弧度（-3.14 3.14）</param>
-	/// <returns>角度（-180 180）</returns>
-	static double radian2Degree(const double& radian);
+	/// <param name="radian">弧度（rad）；不要求归一化，也不做范围限制</param>
+	/// <returns>角度（度）</returns>
+	static double radian2Degree(double radian);
 
 	/// <summary>
 	/// 旋转角（degree）-> 旋转矩阵 默认按照X-Y-Z固定角坐标系（或Z-Y-X欧拉角坐标系 二者等价）转换

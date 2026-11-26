@@ -9,16 +9,15 @@
 *  @license  NON															 *
 *****************************************************************************/
 #include "transformation_cv.h"
-#include <iostream>
 
-double CTransformation_CV::degree2Radian(const double& degree)
+double CTransformation_CV::degree2Radian(double degree)
 {
-	return degree * M_PI / 180.0;
+    return degree * TRANSFORM_CONST::RAD_PER_DEG;
 }
 
-double CTransformation_CV::radian2Degree(const double& radian)
+double CTransformation_CV::radian2Degree(double radian)
 {
-	return radian * 180.0 / M_PI;
+    return radian * TRANSFORM_CONST::DEG_PER_RAD;
 }
 
 cv::Mat CTransformation_CV::rotDegree2Matrix(double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq)
@@ -47,6 +46,8 @@ cv::Mat CTransformation_CV::rotRadian2Matrix(double rx, double ry, double rz, co
         sin(rz), cos(rz), 0,
         0, 0, 1);
 
+    // 固定角坐标系：XYZ 对应 R = Rz * Ry * Rx，ZYX 对应 R = Rx * Ry * Rz
+    // 枚举只有这两个取值，非 XYZ 即按 ZYX 处理（与逆变换 rotMatrix2RotRadian 一致）
     cv::Mat rotationMatrix;
     if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_XYZ) {
         rotationMatrix = rotZ * rotY * rotX;
@@ -60,7 +61,7 @@ cv::Mat CTransformation_CV::rotRadian2Matrix(double rx, double ry, double rz, co
 
 cv::Vec3d CTransformation_CV::rotMatrix2RotDegree(const cv::Mat& matrix, const E_ROTATION_SEQUENCE& rotSeq)
 {
-    return rotMatrix2RotRadian(matrix, rotSeq) * 180 / M_PI;
+    return rotMatrix2RotRadian(matrix, rotSeq) * TRANSFORM_CONST::DEG_PER_RAD;
 }
 
 bool CTransformation_CV::rotMatrix2RotDegree(const cv::Mat& matrix, const E_ROTATION_SEQUENCE& rotSeq, cv::Vec3d& rotVec)
@@ -70,7 +71,7 @@ bool CTransformation_CV::rotMatrix2RotDegree(const cv::Mat& matrix, const E_ROTA
         return false;
     }
 
-    rotVec = rotVec * 180 / M_PI;
+    rotVec = rotVec * TRANSFORM_CONST::DEG_PER_RAD;
     return true;
 }
 
@@ -113,6 +114,8 @@ bool CTransformation_CV::rotMatrix2RotRadian(const cv::Mat& matrix, const E_ROTA
     // 统一用 rx / ry / rz 命名，避免两个分支里变量语义互换造成误读
     double rx = 0.0, ry = 0.0, rz = 0.0;
 
+    // E_ROTATION_SEQUENCE 只有 XYZ / ZYX 两个取值，非 XYZ 即按 ZYX 处理，
+    // 与正变换 rotRadian2Matrix() 的分支划分保持一致
     if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_XYZ)
     {
         ry = std::atan2(-R31, std::sqrt(R11 * R11 + R21 * R21));
@@ -134,11 +137,8 @@ bool CTransformation_CV::rotMatrix2RotRadian(const cv::Mat& matrix, const E_ROTA
             rz = std::atan2(R21 / std::cos(ry), R11 / std::cos(ry));
             rx = std::atan2(R32 / std::cos(ry), R33 / std::cos(ry));
         }
-
-        rotVec = cv::Vec3d(rx, ry, rz);
-        return true;
     }
-    else if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_ZYX)	// 未考虑到R11、R13为0时，解存在退化的问题
+    else	// ZYX；未考虑到 R11、R13 为 0 时，解存在退化的问题
     {
         ry = std::atan2(R13, std::sqrt(R11 * R11 + R12 * R12));
 
@@ -159,13 +159,10 @@ bool CTransformation_CV::rotMatrix2RotRadian(const cv::Mat& matrix, const E_ROTA
             rx = std::atan2(-R23 / std::cos(ry), R33 / std::cos(ry));
             rz = std::atan2(-R12 / std::cos(ry), R11 / std::cos(ry));
         }
-
-        rotVec = cv::Vec3d(rx, ry, rz);
-        return true;
     }
 
-    // 旋转顺序非法（正常不会到达）
-    return false;
+    rotVec = cv::Vec3d(rx, ry, rz);
+    return true;
 }
 
 cv::Mat CTransformation_CV::pose2HmMatrix(double x, double y, double z, double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
@@ -300,7 +297,7 @@ cv::Vec3d CTransformation_CV::rotMatrix2RotDegree_Rodrigues(const cv::Mat& rotMa
 {
     cv::Vec3d rotVec = rotMatrix2RotRadian_Rodrigues(rotMat);
 
-    rotVec = rotVec * 180 / M_PI;
+    rotVec = rotVec * TRANSFORM_CONST::DEG_PER_RAD;
 
     return rotVec;
 }
@@ -312,7 +309,7 @@ bool CTransformation_CV::rotMatrix2RotDegree_Rodrigues(const cv::Mat& rotMat, cv
         return false;
     }
 
-    rotVec = rotVec * 180 / M_PI;
+    rotVec = rotVec * TRANSFORM_CONST::DEG_PER_RAD;
     return true;
 }
 
@@ -352,19 +349,16 @@ bool CTransformation_CV::toRotMatrix64(const cv::Mat& rotMatrix, cv::Mat& rotMat
 {
     if (rotMatrix.cols != 3 || rotMatrix.rows != 3)
     {
-        std::cerr << "rotation matrix != 3x3" << std::endl;
         return false;
     }
 
     if (rotMatrix.channels() != 1)
     {
-        std::cerr << "rotation matrix channels != 1" << std::endl;
         return false;
     }
 
     if (CV_MAT_DEPTH(rotMatrix.type()) != CV_32F && CV_MAT_DEPTH(rotMatrix.type()) != CV_64F)
     {
-        std::cerr << "rotation matrix type != float/double" << std::endl;
         return false;
     }
 
@@ -385,19 +379,16 @@ bool CTransformation_CV::toHmMatrix64(const cv::Mat& hmMatrix, cv::Mat& hmMatrix
 {
     if (hmMatrix.cols != 4 || hmMatrix.rows != 4)
     {
-        std::cerr << "homogeneous matrix != 4x4" << std::endl;
         return false;
     }
 
     if (hmMatrix.channels() != 1)
     {
-        std::cerr << "homogeneous matrix channels != 1" << std::endl;
         return false;
     }
 
     if (CV_MAT_DEPTH(hmMatrix.type()) != CV_32F && CV_MAT_DEPTH(hmMatrix.type()) != CV_64F)
     {
-        std::cerr << "homogeneous matrix type != float/double" << std::endl;
         return false;
     }
 

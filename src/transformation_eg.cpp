@@ -12,14 +12,14 @@
 #include "transformation_eg.h"
 #include <algorithm>
 
-double CTransformation_EG::degree2Radian(const double& degree)
+double CTransformation_EG::degree2Radian(double degree)
 {
-	return degree * M_PI / 180;
+	return degree * TRANSFORM_CONST::RAD_PER_DEG;
 }
 
-double CTransformation_EG::radian2Degree(const double& radian)
+double CTransformation_EG::radian2Degree(double radian)
 {
-	return radian * 180 / M_PI;
+	return radian * TRANSFORM_CONST::DEG_PER_RAD;
 }
 
 Eigen::Matrix3d CTransformation_EG::rotDegree2Matrix(double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq)
@@ -39,6 +39,8 @@ Eigen::Matrix3d CTransformation_EG::rotRadian2Matrix(double rx, double ry, doubl
 	Eigen::AngleAxisd rotY(Eigen::AngleAxisd(ry, Eigen::Vector3d::UnitY()));
 	Eigen::AngleAxisd rotZ(Eigen::AngleAxisd(rz, Eigen::Vector3d::UnitZ()));
 
+	// 固定角坐标系：XYZ 对应 R = Rz * Ry * Rx，ZYX 对应 R = Rx * Ry * Rz
+	// 枚举只有这两个取值，非 XYZ 即按 ZYX 处理（与逆变换 rotMatrix2RotRadian 一致）
 	if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_XYZ)
 	{
 		rotationMatrix = rotZ * rotY * rotX;
@@ -53,7 +55,7 @@ Eigen::Matrix3d CTransformation_EG::rotRadian2Matrix(double rx, double ry, doubl
 
 Eigen::Vector3d CTransformation_EG::rotMatrix2RotDegree(const Eigen::Matrix3d& matrix, const E_ROTATION_SEQUENCE& rotSeq)
 {
-	return rotMatrix2RotRadian(matrix, rotSeq) * 180 / M_PI;
+	return rotMatrix2RotRadian(matrix, rotSeq) * TRANSFORM_CONST::DEG_PER_RAD;
 }
 
 bool CTransformation_EG::rotMatrix2RotDegree(const Eigen::Matrix3d& matrix, const E_ROTATION_SEQUENCE& rotSeq, Eigen::Vector3d& rotVec)
@@ -63,7 +65,7 @@ bool CTransformation_EG::rotMatrix2RotDegree(const Eigen::Matrix3d& matrix, cons
 		return false;
 	}
 
-	rotVec *= 180 / M_PI;
+	rotVec *= TRANSFORM_CONST::DEG_PER_RAD;
 	return true;
 }
 
@@ -95,6 +97,8 @@ bool CTransformation_EG::rotMatrix2RotRadian(const Eigen::Matrix3d& matrix, cons
 	// 统一用 rx / ry / rz 命名，避免两个分支里变量语义互换造成误读
 	double rx = 0.0, ry = 0.0, rz = 0.0;
 
+	// E_ROTATION_SEQUENCE 只有 XYZ / ZYX 两个取值，非 XYZ 即按 ZYX 处理，
+	// 与正变换 rotRadian2Matrix() 的分支划分保持一致
 	if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_XYZ)
 	{
 		ry = std::atan2(-R31, std::sqrt(R11 * R11 + R21 * R21));
@@ -116,11 +120,8 @@ bool CTransformation_EG::rotMatrix2RotRadian(const Eigen::Matrix3d& matrix, cons
 			rz = std::atan2(R21 / std::cos(ry), R11 / std::cos(ry));
 			rx = std::atan2(R32 / std::cos(ry), R33 / std::cos(ry));
 		}
-
-		rotVec = Eigen::Vector3d(rx, ry, rz);
-		return true;
 	}
-	else if (rotSeq == E_ROTATION_SEQUENCE::E_SEQ_ZYX)	// 未考虑到R11、R13为0时，解存在退化的问题
+	else	// ZYX；未考虑到 R11、R13 为 0 时，解存在退化的问题
 	{
 		ry = std::atan2(R13, std::sqrt(R11 * R11 + R12 * R12));
 
@@ -141,13 +142,10 @@ bool CTransformation_EG::rotMatrix2RotRadian(const Eigen::Matrix3d& matrix, cons
 			rx = std::atan2(-R23 / std::cos(ry), R33 / std::cos(ry));
 			rz = std::atan2(-R12 / std::cos(ry), R11 / std::cos(ry));
 		}
-
-		rotVec = Eigen::Vector3d(rx, ry, rz);
-		return true;
 	}
 
-	// 旋转顺序非法（正常不会到达）
-	return false;
+	rotVec = Eigen::Vector3d(rx, ry, rz);
+	return true;
 }
 
 Eigen::Matrix4d CTransformation_EG::pose2HmMatrix(double x, double y, double z, double rx, double ry, double rz, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
@@ -350,7 +348,7 @@ bool CTransformation_EG::rotMatrix2RotRadian_Rodrigues(const Eigen::Matrix3d& ro
 
 Eigen::Vector3d CTransformation_EG::rotMatrix2RotDegree_Rodrigues(const Eigen::Matrix3d& rotMat)
 {
-	return rotMatrix2RotRadian_Rodrigues(rotMat) * 180 / M_PI;
+	return rotMatrix2RotRadian_Rodrigues(rotMat) * TRANSFORM_CONST::DEG_PER_RAD;
 }
 
 bool CTransformation_EG::rotMatrix2RotDegree_Rodrigues(const Eigen::Matrix3d& rotMat, Eigen::Vector3d& rotVec)
@@ -360,7 +358,7 @@ bool CTransformation_EG::rotMatrix2RotDegree_Rodrigues(const Eigen::Matrix3d& ro
 		return false;
 	}
 
-	rotVec *= 180 / M_PI;
+	rotVec *= TRANSFORM_CONST::DEG_PER_RAD;
 	return true;
 }
 
