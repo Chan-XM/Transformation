@@ -19,7 +19,7 @@ Transformation/
 │   ├── transformation_test.cpp
 │   └── README.md                   用例清单与约定说明
 └── build/                          构建产物（CMake 生成，已被 .gitignore 忽略）
-    ├── Transformation.slnx          Visual Studio 解决方案（VS2026 生成新版 .slnx 格式）
+    ├── Transformation.slnx          Visual Studio 解决方案（VS2026 生成新版 .slnx 格式）
     ├── bin/<Config>/               可执行文件 + 随构建复制的 OpenCV dll
     └── lib/<Config>/               TransformationCore.lib
 ```
