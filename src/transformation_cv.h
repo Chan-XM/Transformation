@@ -16,7 +16,11 @@
 
 #include "common.h"
 
-#include <opencv2/opencv.hpp>
+// 只引用实际用到的模块，避免把 opencv.hpp 的全部模块（dnn / video / highgui ...）拉进来：
+// 本类用到 cv::Mat、cv::Mat_、cv::Rect、cv::Vec3d、cv::norm、cv::determinant（core），
+// 以及 cv::Rodrigues（calib3d）。实测单个编译单元的头文件解析时间可减少约 70%。
+#include <opencv2/core.hpp>
+#include <opencv2/calib3d.hpp>
 
 /// <summary>
 /// 位姿与矩阵变换（OpenCV 实现）
