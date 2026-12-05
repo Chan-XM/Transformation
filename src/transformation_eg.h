@@ -181,6 +181,7 @@ public:
 	/// <param name="angleType">角度/弧度</param>
 	/// <returns>齐次矩阵</returns>
 	static Eigen::Matrix4d pose2HmMatrix_Rodrigues(const S_POSE& pose, const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
+
 	/// <summary>
 	/// 旋转矩阵 -> 旋转角（弧度）可区分失败
 	/// </summary>
