@@ -160,7 +160,7 @@ int main()
 		S_POSE midPose;
 		if (CTransformation_EG::interpolatePose(from, to, t, midPose))
 		{
-			std::cout << "    t=" << t << "  X=" << midPose.X << "  Rz=" << midPose.Rz << std::endl;
+			std::cout << "    t=" << t << "  X=" << midPose.X << "  Rz=" << midPose.R3 << std::endl;
 		}
 	}
 

@@ -212,7 +212,7 @@ static void test_eg_pose_roundtrip()
 			S_POSE out = CTransformation_EG::hmMatrix2Pose(hmMatrix, rotSeq);
 
 			double err = std::max(std::max(std::abs(out.X - in.X), std::abs(out.Y - in.Y)), std::abs(out.Z - in.Z));
-			err = std::max(err, std::max(std::max(std::abs(out.Rx - in.Rx), std::abs(out.Ry - in.Ry)), std::abs(out.Rz - in.Rz)));
+			err = std::max(err, std::max(std::max(std::abs(out.R1 - in.R1), std::abs(out.R2 - in.R2)), std::abs(out.R3 - in.R3)));
 			maxErr = std::max(maxErr, err);
 		}
 
@@ -458,7 +458,7 @@ static void test_cv_pose_roundtrip()
 		S_POSE out = CTransformation_CV::hmMatrix2Pose(hmMatrix);
 
 		double err = std::max(std::max(std::abs(out.X - in.X), std::abs(out.Y - in.Y)), std::abs(out.Z - in.Z));
-		err = std::max(err, std::max(std::max(std::abs(out.Rx - in.Rx), std::abs(out.Ry - in.Ry)), std::abs(out.Rz - in.Rz)));
+		err = std::max(err, std::max(std::max(std::abs(out.R1 - in.R1), std::abs(out.R2 - in.R2)), std::abs(out.R3 - in.R3)));
 		maxErr = std::max(maxErr, err);
 	}
 
@@ -605,7 +605,7 @@ static void test_eg_cv_consistency()
 			S_POSE cvPose = CTransformation_CV::hmMatrix2Pose(cvMatrix, rotSeq);
 
 			double err = std::max(std::max(std::abs(egPose.X - cvPose.X), std::abs(egPose.Y - cvPose.Y)), std::abs(egPose.Z - cvPose.Z));
-			err = std::max(err, std::max(std::max(std::abs(egPose.Rx - cvPose.Rx), std::abs(egPose.Ry - cvPose.Ry)), std::abs(egPose.Rz - cvPose.Rz)));
+			err = std::max(err, std::max(std::max(std::abs(egPose.R1 - cvPose.R1), std::abs(egPose.R2 - cvPose.R2)), std::abs(egPose.R3 - cvPose.R3)));
 			maxPoseErr = std::max(maxPoseErr, err);
 		}
 	}
@@ -672,13 +672,13 @@ static void test_hm_matrix_validation()
 	S_POSE pose;
 	CHECK(CTransformation_EG::hmMatrix2Pose(egMatrix, pose));
 	CHECK(std::abs(pose.X - 1.0) < 1e-9);
-	CHECK(std::abs(pose.Rz - 30.0) < 1e-9);
+	CHECK(std::abs(pose.R3 - 30.0) < 1e-9);
 
 	// 最后一行非法
 	Eigen::Matrix4d badEg = egMatrix;
 	badEg(3, 0) = 5.0;
 	CHECK(!CTransformation_EG::hmMatrix2Pose(badEg, pose));
-	CHECK(pose.X == 0.0 && pose.Rz == 0.0);					// 失败时清零
+	CHECK(pose.X == 0.0 && pose.R3 == 0.0);					// 失败时清零
 	CHECK(CTransformation_EG::hmMatrix2Pose(badEg).X == 0.0);	// 兼容接口
 
 	// 旋转块带缩放
@@ -700,7 +700,7 @@ static void test_hm_matrix_validation()
 	cv::Mat cv32;
 	cvMatrix.convertTo(cv32, CV_32F);
 	CHECK(CTransformation_CV::hmMatrix2Pose(cv32, pose));
-	CHECK(std::abs(pose.Rz - 30.0) < 1e-4);
+	CHECK(std::abs(pose.R3 - 30.0) < 1e-4);
 }
 
 // ===========================================================================
@@ -826,7 +826,7 @@ static cv::Mat eigenToCvMat4(const Eigen::Matrix4d& matrix)
 static double maxAbsDiff(const S_POSE& a, const S_POSE& b)
 {
 	return std::max(std::max(std::max(std::abs(a.X - b.X), std::abs(a.Y - b.Y)), std::abs(a.Z - b.Z)),
-		std::max(std::max(std::abs(a.Rx - b.Rx), std::abs(a.Ry - b.Ry)), std::abs(a.Rz - b.Rz)));
+		std::max(std::max(std::abs(a.R1 - b.R1), std::abs(a.R2 - b.R2)), std::abs(a.R3 - b.R3)));
 }
 
 // ===========================================================================
@@ -1046,7 +1046,7 @@ static void test_interpolate()
 	CHECK(std::abs(out.X - 50.0) < 1e-9);
 	CHECK(std::abs(out.Y - 100.0) < 1e-9);
 	CHECK(std::abs(out.Z - 150.0) < 1e-9);
-	CHECK(std::abs(out.Rz - 45.0) < 1e-9);
+	CHECK(std::abs(out.R3 - 45.0) < 1e-9);
 
 	// 外插：t=2 应等于相对旋转叠加两次（旋转 180 度时欧拉角 ±180 等价，故用矩阵比较）
 	CHECK(CTransformation_EG::interpolatePose(from, to, 2.0, out));
@@ -1134,7 +1134,7 @@ static void test_pose_operators()
 	CHECK(a == c);
 
 	// 逐分量精确比较：极小的差异也应判定为不相等
-	c.Rz += 1e-9;
+	c.R3 += 1e-9;
 	CHECK(a != c);
 	CHECK(!(a == c));
 

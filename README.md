@@ -29,8 +29,8 @@ E_SEQ_EULER_ABC(t1, t2, t3) ≡ E_SEQ_FIX_CBA(t3, t2, t1)
 例如 **Z-Y-X 欧拉角 ≡ X-Y-Z 固定角**。底层实现正是利用这一点：欧拉角只需把序列与角度同时反过来，
 即可完整复用固定角的公式（换算由 `equivalentFixedSequence()` 完成，两套实现共用）。
 
-因为参数按顺序位置解释，`S_POSE` 的 `Rx / Ry / Rz` 含义随序列变化：默认序列（`E_SEQ_FIX_XYZ`）下
-依次是绕 X / Y / Z 轴的转角。万向锁位置随类型不同：Tait-Bryan 在 `theta2 = ±90°`，
+因为参数按顺序位置解释，`S_POSE` 的旋转分量命名为 `R1 / R2 / R3`（不是 `Rx / Ry / Rz`），含义随序列变化：默认序列（`E_SEQ_FIX_XYZ`）下
+依次是绕 X / Y / Z 轴的转角，与接口的 `theta1 / theta2 / theta3` 一一对应。万向锁位置随类型不同：Tait-Bryan 在 `theta2 = ±90°`，
 Proper Euler 在 `theta2 = 0° / 180°`。
 
 > 实现方式：正向按序列查表相乘；反向不逐个序列写公式，而是用带符号置换把任意序列**共轭**到

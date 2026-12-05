@@ -155,7 +155,7 @@ Eigen::Matrix4d CTransformation_EG::pose2HmMatrix(double x, double y, double z, 
 
 Eigen::Matrix4d CTransformation_EG::pose2HmMatrix(const S_POSE& pose, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
 {
-	return pose2HmMatrix(pose.X, pose.Y, pose.Z, pose.Rx, pose.Ry, pose.Rz, rotSeq, angleType);
+	return pose2HmMatrix(pose.X, pose.Y, pose.Z, pose.R1, pose.R2, pose.R3, rotSeq, angleType);
 }
 
 S_POSE CTransformation_EG::hmMatrix2Pose(const Eigen::Matrix4d& hmMatrix, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
@@ -191,9 +191,9 @@ bool CTransformation_EG::hmMatrix2Pose(const Eigen::Matrix4d& hmMatrix, S_POSE& 
 	pose.X = hmMatrix(0, 3);
 	pose.Y = hmMatrix(1, 3);
 	pose.Z = hmMatrix(2, 3);
-	pose.Rx = rotAngles[0];
-	pose.Ry = rotAngles[1];
-	pose.Rz = rotAngles[2];
+	pose.R1 = rotAngles[0];
+	pose.R2 = rotAngles[1];
+	pose.R3 = rotAngles[2];
 
 	return true;
 }
@@ -369,7 +369,7 @@ Eigen::Matrix4d CTransformation_EG::pose2HmMatrix_Rodrigues(const double x, cons
 
 Eigen::Matrix4d CTransformation_EG::pose2HmMatrix_Rodrigues(const S_POSE& pose, const E_ANGLE_TYPE& angleType)
 {
-	return pose2HmMatrix_Rodrigues(pose.X, pose.Y, pose.Z, pose.Rx, pose.Ry, pose.Rz, angleType);
+	return pose2HmMatrix_Rodrigues(pose.X, pose.Y, pose.Z, pose.R1, pose.R2, pose.R3, angleType);
 }
 
 // ---------------------------------------------------------------------------
@@ -615,11 +615,11 @@ bool CTransformation_EG::interpolatePose(const S_POSE& from, const S_POSE& to, d
 	outPose = S_POSE();
 
 	const Eigen::Matrix3d fromRot = (angleType == E_ANGLE_TYPE::E_TYPE_DEGREE)
-		? rotDegree2Matrix(from.Rx, from.Ry, from.Rz, rotSeq)
-		: rotRadian2Matrix(from.Rx, from.Ry, from.Rz, rotSeq);
+		? rotDegree2Matrix(from.R1, from.R2, from.R3, rotSeq)
+		: rotRadian2Matrix(from.R1, from.R2, from.R3, rotSeq);
 	const Eigen::Matrix3d toRot = (angleType == E_ANGLE_TYPE::E_TYPE_DEGREE)
-		? rotDegree2Matrix(to.Rx, to.Ry, to.Rz, rotSeq)
-		: rotRadian2Matrix(to.Rx, to.Ry, to.Rz, rotSeq);
+		? rotDegree2Matrix(to.R1, to.R2, to.R3, rotSeq)
+		: rotRadian2Matrix(to.R1, to.R2, to.R3, rotSeq);
 
 	// 旋转沿测地线插值：相对旋转 R_from^T * R_to 的轴角表示保证转角落在 [0, pi]，
 	// 因此 t 在 [0,1] 内走最短路径；t 超出 [0,1] 时自然退化为外插。

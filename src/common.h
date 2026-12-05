@@ -242,17 +242,21 @@ namespace TRANSFORM_TOL
 struct S_POSE
 {
 public:
-	explicit S_POSE(double x, double y, double z, double rx, double ry, double rz)
-		:X(x), Y(y), Z(z), Rx(rx), Ry(ry), Rz(rz) {};
+	explicit S_POSE(double x, double y, double z, double r1, double r2, double r3)
+		:X(x), Y(y), Z(z), R1(r1), R2(r2), R3(r3) {};
 
 	/// 默认构造：分量全部置零，便于作为输出参数使用
-	S_POSE() : X(0.0), Y(0.0), Z(0.0), Rx(0.0), Ry(0.0), Rz(0.0) {}
+	S_POSE() : X(0.0), Y(0.0), Z(0.0), R1(0.0), R2(0.0), R3(0.0) {}
 public:
 	double X;	double Y;	double Z;
-	/// 三个旋转分量：依次对应 rotSeq 第 1/2/3 个轴的转角
-	/// 默认序列 XYZ 时即绕 X / Y / Z 轴的转角；换成其它序列时含义随序列改变
-	double Rx;	double Ry;	double Rz;
+
+	/// 三个旋转分量：R1 / R2 / R3 依次是绕 rotSeq 第 1 / 2 / 3 个轴的转角，
+	/// 与各接口的 theta1 / theta2 / theta3 一一对应
+	/// （默认序列 E_SEQ_FIX_XYZ 时即绕 X / Y / Z 轴）。
+	/// 注意：它们不是「绕 X / Y / Z 的角」——序列一变，同一个字段对应的轴就变了
+	double R1;	double R2;	double R3;
 };
+
 /// <summary>
 /// 位姿相等：逐分量比较
 /// 注意：这里是浮点精确比较，不引入容差；需要容差请调用方自行比较
@@ -260,7 +264,7 @@ public:
 inline bool operator==(const S_POSE& lhs, const S_POSE& rhs)
 {
 	return lhs.X == rhs.X && lhs.Y == rhs.Y && lhs.Z == rhs.Z
-		&& lhs.Rx == rhs.Rx && lhs.Ry == rhs.Ry && lhs.Rz == rhs.Rz;
+		&& lhs.R1 == rhs.R1 && lhs.R2 == rhs.R2 && lhs.R3 == rhs.R3;
 }
 
 /// <summary>
@@ -272,12 +276,12 @@ inline bool operator!=(const S_POSE& lhs, const S_POSE& rhs)
 }
 
 /// <summary>
-/// 位姿输出，格式为 [X, Y, Z | Rx, Ry, Rz]，便于日志与断言输出
+/// 位姿输出，格式为 [X, Y, Z | R1, R2, R3]，便于日志与断言输出
 /// </summary>
 inline std::ostream& operator<<(std::ostream& out, const S_POSE& pose)
 {
 	out << "[" << pose.X << ", " << pose.Y << ", " << pose.Z
-		<< " | " << pose.Rx << ", " << pose.Ry << ", " << pose.Rz << "]";
+		<< " | " << pose.R1 << ", " << pose.R2 << ", " << pose.R3 << "]";
 	return out;
 }
 
