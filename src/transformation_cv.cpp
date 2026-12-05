@@ -10,6 +10,9 @@
 *****************************************************************************/
 #include "transformation_cv.h"
 
+// 本文件与 transformation_eg.cpp 的函数结构一一对应（两份实现互为参照）。
+// 修改其中一侧的行为、签名或校验时，请同步检查另一侧，避免两套实现产生差异。
+
 double CTransformation_CV::degree2Radian(double degree)
 {
     return degree * TRANSFORM_CONST::RAD_PER_DEG;
@@ -182,6 +185,7 @@ bool CTransformation_CV::hmMatrix2Pose(const cv::Mat& hmMatrix, S_POSE& pose, co
         return false;
     }
 
+    // 旋转块是 ROI（内存不连续），clone 之后 at<double>() 与 cv::Rodrigues 的行为才确定
     const cv::Mat rotMatrix64 = hmMatrix64(cv::Rect(0, 0, 3, 3)).clone();
 
     cv::Vec3d rotAngles;
@@ -355,6 +359,8 @@ bool CTransformation_CV::toHmMatrix64(const cv::Mat& hmMatrix, cv::Mat& hmMatrix
         return false;
     }
 
+    // 与 toRotMatrix64 保持一致：后续一律用 at<double> 读取，
+    // 输入若是 CV_32F 而不转换，at<double> 会读到错误的数据
     if (hmMatrix.type() == CV_64F)
     {
         hmMatrix64 = hmMatrix;
@@ -390,6 +396,7 @@ bool CTransformation_CV::isValidHmMatrix64(const cv::Mat& hmMatrix64)
         return false;
     }
 
+    // 旋转块是 ROI（内存不连续），clone 后再做正交性校验
     return isValidRotationMatrix64(hmMatrix64(cv::Rect(0, 0, 3, 3)).clone());
 }
 
@@ -426,6 +433,8 @@ cv::Mat CTransformation_CV::buildAxisRotationMatrix(int axis, double angle)
     const double c = std::cos(angle);
     const double s = std::sin(angle);
 
+    // 三个单轴旋转均按右手系构造（与 Eigen::AngleAxisd、OpenCV 的约定一致）：
+    // 沿该轴正向看去为逆时针，符号写反后矩阵依然「看起来对」，改动时请注意
     cv::Mat rotMatrix = cv::Mat::eye(3, 3, CV_64F);
 
     switch (axis)
@@ -475,6 +484,7 @@ bool CTransformation_CV::canonicalXYZ2Angles(const cv::Mat& matrix64, cv::Vec3d&
     }
     else
     {
+        // 万向锁已在上方两个分支拦截，走到这里 cos(theta2) 必不为 0，可以直接相除
         theta3 = std::atan2(R21 / std::cos(theta2), R11 / std::cos(theta2));
         theta1 = std::atan2(R32 / std::cos(theta2), R33 / std::cos(theta2));
     }
@@ -509,7 +519,10 @@ bool CTransformation_CV::canonicalZXZ2Angles(const cv::Mat& matrix64, cv::Vec3d&
     }
     else
     {
-        theta2 = std::atan2(sinTheta2, R33);                       // 落在 [0, pi]
+        // 用 atan2(sin, cos) 而不是 acos(R33)：acos 在 ±1 附近导数发散，
+        // theta2 接近 0 或 pi 时相对精度会急剧变差，atan2 在整个区间都稳定
+        // 结果落在 [0, pi]
+        theta2 = std::atan2(sinTheta2, R33);
         theta1 = std::atan2(R31 / sinTheta2, R32 / sinTheta2);
         theta3 = std::atan2(R13 / sinTheta2, -R23 / sinTheta2);
     }
@@ -581,10 +594,12 @@ bool CTransformation_CV::invHmMatrix(const cv::Mat& hmMatrix, cv::Mat& invMatrix
     }
 
     // 刚体变换的逆有解析解：R^-1 = R^T，t^-1 = -R^T * t
+    // 旋转块取自 ROI（内存不连续），clone 后再转置与相乘
     const cv::Mat rotMatrix64 = hmMatrix64(cv::Rect(0, 0, 3, 3)).clone();
     const cv::Mat rotTranspose = rotMatrix64.t();
     rotTranspose.copyTo(invMatrix(cv::Rect(0, 0, 3, 3)));
 
+    // 平移列同样是 ROI（内存不连续），clone 后再参与矩阵乘法
     const cv::Mat translation = hmMatrix64(cv::Rect(3, 0, 1, 3)).clone();
     const cv::Mat invTranslation = -rotTranspose * translation;
     invTranslation.copyTo(invMatrix(cv::Rect(3, 0, 1, 3)));

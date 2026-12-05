@@ -12,6 +12,9 @@
 #include "transformation_eg.h"
 #include <algorithm>
 
+// 本文件与 transformation_cv.cpp 的函数结构一一对应（两份实现互为参照）。
+// 修改其中一侧的行为、签名或校验时，请同步检查另一侧，避免两套实现产生差异。
+
 double CTransformation_EG::degree2Radian(double degree)
 {
 	return degree * TRANSFORM_CONST::RAD_PER_DEG;
@@ -405,6 +408,8 @@ Eigen::Matrix3d CTransformation_EG::buildAxisRotationMatrix(int axis, double ang
 	const double c = std::cos(angle);
 	const double s = std::sin(angle);
 
+	// 三个单轴旋转均按右手系构造（与 Eigen::AngleAxisd、OpenCV 的约定一致）：
+	// 沿该轴正向看去为逆时针，符号写反后矩阵依然「看起来对」，改动时请注意
 	Eigen::Matrix3d rotMatrix = Eigen::Matrix3d::Identity();
 
 	switch (axis)
@@ -454,6 +459,7 @@ bool CTransformation_EG::canonicalXYZ2Angles(const Eigen::Matrix3d& matrix, Eige
 	}
 	else
 	{
+		// 万向锁已在上方两个分支拦截，走到这里 cos(theta2) 必不为 0，可以直接相除
 		theta3 = std::atan2(R21 / std::cos(theta2), R11 / std::cos(theta2));
 		theta1 = std::atan2(R32 / std::cos(theta2), R33 / std::cos(theta2));
 	}
@@ -488,7 +494,10 @@ bool CTransformation_EG::canonicalZXZ2Angles(const Eigen::Matrix3d& matrix, Eige
 	}
 	else
 	{
-		theta2 = std::atan2(sinTheta2, R33);						// 落在 [0, pi]
+		// 用 atan2(sin, cos) 而不是 acos(R33)：acos 在 ±1 附近导数发散，
+		// theta2 接近 0 或 pi 时相对精度会急剧变差，atan2 在整个区间都稳定
+		// 结果落在 [0, pi]
+		theta2 = std::atan2(sinTheta2, R33);
 		theta1 = std::atan2(R31 / sinTheta2, R32 / sinTheta2);
 		theta3 = std::atan2(R13 / sinTheta2, -R23 / sinTheta2);
 	}
