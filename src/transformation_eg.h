@@ -33,6 +33,8 @@
 ///   容差见 TRANSFORM_TOL::CHECK_ORTHOGONAL。
 /// - 失败语义：bool 重载返回 false，并把输出置为「零位姿 / 零向量 / 单位阵」；
 ///   值返回版失败时静默返回对应的零值 —— 需要区分请使用 bool 重载。
+/// - 原地调用：带输出参数的接口都在读完输入之后才写出参，因此 out 与 in 可以是同一个
+///   对象（如 invPose(pose, pose)、interpolatePose(cur, goal, t, cur)），结果与分开写一致。
 /// - 所有接口只通过返回值报告成功与否，不向 stdout / stderr 输出任何内容。
 /// </summary>
 class CTransformation_EG

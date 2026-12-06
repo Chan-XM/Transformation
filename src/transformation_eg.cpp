@@ -556,29 +556,33 @@ Eigen::Matrix3d CTransformation_EG::buildSequencePermutation(int firstAxis, int 
 // ---------------------------------------------------------------------------
 bool CTransformation_EG::invHmMatrix(const Eigen::Matrix4d& hmMatrix, Eigen::Matrix4d& invMatrix)
 {
-	invMatrix = Eigen::Matrix4d::Identity();
-
+	// 出参一律在读完入参之后才写出，因此允许 invMatrix 与 hmMatrix 是同一个对象（原地调用）。
+	// 若照旧「进门先 invMatrix = Identity()」，原地调用时入参会在被读取之前就被清成单位阵，
+	// 求逆的输入于是变成单位阵本身：结果合法、返回 true，纯静默错误。
 	if (!isValidHmMatrix(hmMatrix))
 	{
+		invMatrix = Eigen::Matrix4d::Identity();
 		return false;
 	}
 
 	// 刚体变换的逆有解析解：R^-1 = R^T，t^-1 = -R^T * t
 	// 相比通用矩阵求逆更快，也不会因条件数恶化而失真
 	const Eigen::Matrix3d rotTranspose = hmMatrix.block<3, 3>(0, 0).transpose();
-	invMatrix.block<3, 3>(0, 0) = rotTranspose;
-	invMatrix.block<3, 1>(0, 3) = -rotTranspose * hmMatrix.block<3, 1>(0, 3);
 
+	Eigen::Matrix4d result = Eigen::Matrix4d::Identity();
+	result.block<3, 3>(0, 0) = rotTranspose;
+	result.block<3, 1>(0, 3) = -rotTranspose * hmMatrix.block<3, 1>(0, 3);
+
+	invMatrix = result;
 	return true;
 }
 
 bool CTransformation_EG::invPose(const S_POSE& pose, S_POSE& outPose, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
 {
-	outPose = S_POSE();
-
 	Eigen::Matrix4d invMatrix;
 	if (!invHmMatrix(pose2HmMatrix(pose, rotSeq, angleType), invMatrix))
 	{
+		outPose = S_POSE();			// 出参最后才写，允许 outPose 与 pose 是同一个对象
 		return false;
 	}
 
@@ -590,24 +594,23 @@ bool CTransformation_EG::invPose(const S_POSE& pose, S_POSE& outPose, const E_RO
 // ---------------------------------------------------------------------------
 bool CTransformation_EG::composeHmMatrix(const Eigen::Matrix4d& a, const Eigen::Matrix4d& b, Eigen::Matrix4d& outMatrix)
 {
-	outMatrix = Eigen::Matrix4d::Identity();
-
 	if (!isValidHmMatrix(a) || !isValidHmMatrix(b))
 	{
+		outMatrix = Eigen::Matrix4d::Identity();	// 出参最后才写，允许原地调用
 		return false;
 	}
 
+	// Eigen 的乘积赋值自带求值临时量，outMatrix 与 a 是同一个对象时也安全
 	outMatrix = a * b;
 	return true;
 }
 
 bool CTransformation_EG::composePose(const S_POSE& a, const S_POSE& b, S_POSE& outPose, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
 {
-	outPose = S_POSE();
-
 	Eigen::Matrix4d composedMatrix;
 	if (!composeHmMatrix(pose2HmMatrix(a, rotSeq, angleType), pose2HmMatrix(b, rotSeq, angleType), composedMatrix))
 	{
+		outPose = S_POSE();			// 出参最后才写，允许 outPose 与 a / b 是同一个对象
 		return false;
 	}
 
@@ -619,8 +622,8 @@ bool CTransformation_EG::composePose(const S_POSE& a, const S_POSE& b, S_POSE& o
 // ---------------------------------------------------------------------------
 bool CTransformation_EG::interpolatePose(const S_POSE& from, const S_POSE& to, double t, S_POSE& outPose, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
 {
-	outPose = S_POSE();
-
+	// 这里不预置 outPose：它可能就是 from / to 本身（原地调用），提前清零会毁掉入参。
+	// 末尾的 hmMatrix2Pose 在校验失败时同样会把 outPose 置零，失败语义不变。
 	const Eigen::Matrix3d fromRot = (angleType == E_ANGLE_TYPE::E_TYPE_DEGREE)
 		? rotDegree2Matrix(from.R1, from.R2, from.R3, rotSeq)
 		: rotRadian2Matrix(from.R1, from.R2, from.R3, rotSeq);

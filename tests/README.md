@@ -43,6 +43,7 @@ ctest --preset debug              # 通过 CTest 运行，失败时会打印用�
 | 求逆 | `inv(T) * T = I`、与通用矩阵求逆一致、逆两次回原位姿、非法矩阵被拒绝 |
 | 复合 | `compose(A, B) = A * B`、`A * A⁻¹ = I`、位姿级与矩阵级一致、非法输入被拒绝 |
 | 插值 | 两端点精确复现、纯旋转与纯平移的中点正确、外插符合测地线定义、EG 与 CV 一致 |
+| 原地调用 | 5 个带输出参数的接口在 out 与 in 是同一个对象时（如 `invPose(pose, pose)`）结果与分开写一致；非法输入时输出仍被置为单位阵 |
 
 ## 约定与已知限制
 
@@ -56,3 +57,5 @@ ctest --preset debug              # 通过 CTest 运行，失败时会打印用�
   相对旋转恰为 π 时插值路径本身不唯一，由 `Eigen::AngleAxisd` / `cv::Rodrigues` 的实现决定。
 - **万向锁**：Tait-Bryan 序列在 `theta2 = ±90°` 时 `theta3` 被置零（Proper Euler 在 `theta2 = 0°/180°` 时 `theta1` 被置零），组合退化，此时只能保证重建的矩阵一致。
 - **欧拉角在 ±180° 处的等价性**：断言请比较旋转矩阵而非角度分量。
+- **原地调用**：`invHmMatrix` / `composeHmMatrix` / `invPose` / `composePose` / `interpolatePose` 允许输出参数与输入是同一个对象，
+  两套实现都遵循「读完输入才写出参」；`原地调用` 分组的用例逐项比对原地与分开写的结果。

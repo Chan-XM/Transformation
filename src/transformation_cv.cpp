@@ -598,16 +598,13 @@ cv::Mat CTransformation_CV::buildSequencePermutation(int firstAxis, int secondAx
 // ---------------------------------------------------------------------------
 bool CTransformation_CV::invHmMatrix(const cv::Mat& hmMatrix, cv::Mat& invMatrix)
 {
-    invMatrix = cv::Mat::eye(4, 4, CV_64F);
-
+    // 出参一律在读完入参之后才写出，因此允许 invMatrix 与 hmMatrix 是同一个对象（原地调用）。
+    // 若照旧「进门先 invMatrix = Mat::eye(...)」，原地调用时入参会在被读取之前就被重绑成单位阵，
+    // 求逆的输入于是变成单位阵本身：结果合法、返回 true，纯静默错误。
     cv::Mat hmMatrix64;
-    if (!toHmMatrix64(hmMatrix, hmMatrix64))
+    if (!toHmMatrix64(hmMatrix, hmMatrix64) || !isValidHmMatrix64(hmMatrix64))
     {
-        return false;
-    }
-
-    if (!isValidHmMatrix64(hmMatrix64))
-    {
+        invMatrix = cv::Mat::eye(4, 4, CV_64F);		// 转换失败与校验失败同样给出单位阵
         return false;
     }
 
@@ -615,23 +612,25 @@ bool CTransformation_CV::invHmMatrix(const cv::Mat& hmMatrix, cv::Mat& invMatrix
     // 旋转块取自 ROI（内存不连续），clone 后再转置与相乘
     const cv::Mat rotMatrix64 = hmMatrix64(cv::Rect(0, 0, 3, 3)).clone();
     const cv::Mat rotTranspose = rotMatrix64.t();
-    rotTranspose.copyTo(invMatrix(cv::Rect(0, 0, 3, 3)));
 
     // 平移列同样是 ROI（内存不连续），clone 后再参与矩阵乘法
     const cv::Mat translation = hmMatrix64(cv::Rect(3, 0, 1, 3)).clone();
     const cv::Mat invTranslation = -rotTranspose * translation;
-    invTranslation.copyTo(invMatrix(cv::Rect(3, 0, 1, 3)));
 
+    cv::Mat result = cv::Mat::eye(4, 4, CV_64F);
+    rotTranspose.copyTo(result(cv::Rect(0, 0, 3, 3)));
+    invTranslation.copyTo(result(cv::Rect(3, 0, 1, 3)));
+
+    invMatrix = result;
     return true;
 }
 
 bool CTransformation_CV::invPose(const S_POSE& pose, S_POSE& outPose, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
 {
-    outPose = S_POSE();
-
     cv::Mat invMatrix;
     if (!invHmMatrix(pose2HmMatrix(pose, rotSeq, angleType), invMatrix))
     {
+        outPose = S_POSE();		// 出参最后才写，允许 outPose 与 pose 是同一个对象
         return false;
     }
 
@@ -643,36 +642,30 @@ bool CTransformation_CV::invPose(const S_POSE& pose, S_POSE& outPose, const E_RO
 // ---------------------------------------------------------------------------
 bool CTransformation_CV::composeHmMatrix(const cv::Mat& a, const cv::Mat& b, cv::Mat& outMatrix)
 {
-    outMatrix = cv::Mat::eye(4, 4, CV_64F);
-
+    // 先把两个入参都读完、校验完，再写出参：outMatrix 可能正是 a 或 b（原地调用），
+    // 若照旧「进门先 outMatrix = Mat::eye(...)」，入参会在被读之前就被改成单位阵。
     cv::Mat a64;
-    if (!toHmMatrix64(a, a64))
-    {
-        return false;
-    }
-
     cv::Mat b64;
-    if (!toHmMatrix64(b, b64))
+    if (!toHmMatrix64(a, a64) || !toHmMatrix64(b, b64)
+        || !isValidHmMatrix64(a64) || !isValidHmMatrix64(b64))
     {
+        outMatrix = cv::Mat::eye(4, 4, CV_64F);
         return false;
     }
 
-    if (!isValidHmMatrix64(a64) || !isValidHmMatrix64(b64))
-    {
-        return false;
-    }
-
-    outMatrix = a64 * b64;
+    // 先算到新建的 Mat 再绑定出参：直接写 outMatrix = a64 * b64 时，若 outMatrix 正是 a，
+    // gemm 会与自己的输入共用同一块缓冲区
+    const cv::Mat product = a64 * b64;
+    outMatrix = product;
     return true;
 }
 
 bool CTransformation_CV::composePose(const S_POSE& a, const S_POSE& b, S_POSE& outPose, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
 {
-    outPose = S_POSE();
-
     cv::Mat composedMatrix;
     if (!composeHmMatrix(pose2HmMatrix(a, rotSeq, angleType), pose2HmMatrix(b, rotSeq, angleType), composedMatrix))
     {
+        outPose = S_POSE();		// 出参最后才写，允许 outPose 与 a / b 是同一个对象
         return false;
     }
 
@@ -684,8 +677,8 @@ bool CTransformation_CV::composePose(const S_POSE& a, const S_POSE& b, S_POSE& o
 // ---------------------------------------------------------------------------
 bool CTransformation_CV::interpolatePose(const S_POSE& from, const S_POSE& to, double t, S_POSE& outPose, const E_ROTATION_SEQUENCE& rotSeq, const E_ANGLE_TYPE& angleType)
 {
-    outPose = S_POSE();
-
+    // 这里不预置 outPose：它可能就是 from / to 本身（原地调用），提前清零会毁掉入参。
+    // 末尾的 hmMatrix2Pose 在校验失败时同样会把 outPose 置零，失败语义不变。
     const bool isDegree = (angleType == E_ANGLE_TYPE::E_TYPE_DEGREE);
     const cv::Mat fromRot = isDegree
         ? rotDegree2Matrix(from.R1, from.R2, from.R3, rotSeq)

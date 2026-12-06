@@ -1163,6 +1163,152 @@ static void test_interpolate()
 // ===========================================================================
 // S_POSE 的比较与输出算子
 // ===========================================================================
+// ===========================================================================
+// 原地调用：输出参数与输入是同一个对象
+// ===========================================================================
+// 回归：带输出参数的接口允许 out 与 in 是同一个对象（如 invPose(pose, pose)）。
+// 曾经的实现进门先把出参置成单位阵 / 零位姿，原地调用时这行会在读取入参之前就把入参改掉：
+// 求逆返回单位阵、复合返回第二个操作数、插值从零位姿出发 —— 结果全是合法值且返回 true。
+static void test_in_place_calls()
+{
+	section("EG/CV: 原地调用（out 与 in 是同一个对象）");
+
+	CLoopCheck egHmCheck("EG: 原地求逆 / 复合与分开写不一致");
+	CLoopCheck cvHmCheck("CV: 原地求逆 / 复合与分开写不一致");
+	CLoopCheck egPoseCheck("EG: 原地位姿求逆 / 复合 / 插值与分开写不一致");
+	CLoopCheck cvPoseCheck("CV: 原地位姿求逆 / 复合 / 插值与分开写不一致");
+
+	double maxErr = 0.0;
+	for (int i = 0; i < 100; ++i)
+	{
+		const S_POSE pose(uniform(-500.0, 500.0), uniform(-500.0, 500.0), uniform(-500.0, 500.0),
+			uniform(-180.0, 180.0), uniform(-80.0, 80.0), uniform(-180.0, 180.0));
+		const S_POSE target(uniform(-500.0, 500.0), uniform(-500.0, 500.0), uniform(-500.0, 500.0),
+			uniform(-180.0, 180.0), uniform(-80.0, 80.0), uniform(-180.0, 180.0));
+		const double t = uniform(-0.5, 1.5);
+
+		// ---------------- 齐次矩阵（Eigen） ----------------
+		const Eigen::Matrix4d egA = CTransformation_EG::pose2HmMatrix(pose);
+		const Eigen::Matrix4d egB = CTransformation_EG::pose2HmMatrix(target);
+
+		Eigen::Matrix4d egIterRef;
+		bool egOk = CTransformation_EG::invHmMatrix(egA, egIterRef);
+		Eigen::Matrix4d egIterInPlace = egA;
+		egOk = CTransformation_EG::invHmMatrix(egIterInPlace, egIterInPlace) && egOk;
+		double egErr = (egIterRef - egIterInPlace).cwiseAbs().maxCoeff();
+
+		// 复合：第一个操作数同时当输出，第二个操作数也试一次
+		Eigen::Matrix4d egCompRef;
+		egOk = CTransformation_EG::composeHmMatrix(egA, egB, egCompRef) && egOk;
+		Eigen::Matrix4d egCompInA = egA;
+		egOk = CTransformation_EG::composeHmMatrix(egCompInA, egB, egCompInA) && egOk;
+		egErr = std::max(egErr, (egCompRef - egCompInA).cwiseAbs().maxCoeff());
+		Eigen::Matrix4d egCompInB = egB;
+		egOk = CTransformation_EG::composeHmMatrix(egA, egCompInB, egCompInB) && egOk;
+		egErr = std::max(egErr, (egCompRef - egCompInB).cwiseAbs().maxCoeff());
+
+		maxErr = std::max(maxErr, egErr);
+		egHmCheck.record(egOk && egErr < 1e-12, i);
+
+		// ---------------- 齐次矩阵（OpenCV） ----------------
+		const cv::Mat cvA = CTransformation_CV::pose2HmMatrix(pose);
+		const cv::Mat cvB = CTransformation_CV::pose2HmMatrix(target);
+
+		cv::Mat cvIterRef;
+		bool cvOk = CTransformation_CV::invHmMatrix(cvA, cvIterRef);
+		cv::Mat cvIterInPlace = cvA.clone();
+		cvOk = CTransformation_CV::invHmMatrix(cvIterInPlace, cvIterInPlace) && cvOk;
+		double cvErr = cv::norm(cvIterRef - cvIterInPlace, cv::NORM_INF);
+
+		cv::Mat cvCompRef;
+		cvOk = CTransformation_CV::composeHmMatrix(cvA, cvB, cvCompRef) && cvOk;
+		cv::Mat cvCompInA = cvA.clone();
+		cvOk = CTransformation_CV::composeHmMatrix(cvCompInA, cvB, cvCompInA) && cvOk;
+		cvErr = std::max(cvErr, cv::norm(cvCompRef - cvCompInA, cv::NORM_INF));
+		cv::Mat cvCompInB = cvB.clone();
+		cvOk = CTransformation_CV::composeHmMatrix(cvA, cvCompInB, cvCompInB) && cvOk;
+		cvErr = std::max(cvErr, cv::norm(cvCompRef - cvCompInB, cv::NORM_INF));
+
+		maxErr = std::max(maxErr, cvErr);
+		cvHmCheck.record(cvOk && cvErr < 1e-12, i);
+
+		// ---------------- 位姿（Eigen） ----------------
+		S_POSE egPoseRef;
+		bool egPoseOk = CTransformation_EG::invPose(pose, egPoseRef);
+		S_POSE egInPlace = pose;
+		egPoseOk = CTransformation_EG::invPose(egInPlace, egInPlace) && egPoseOk;
+		double egPoseErr = maxAbsDiff(egPoseRef, egInPlace);
+
+		S_POSE egCompPoseRef;
+		egPoseOk = CTransformation_EG::composePose(pose, target, egCompPoseRef) && egPoseOk;
+		S_POSE egPoseCompInA = pose;
+		egPoseOk = CTransformation_EG::composePose(egPoseCompInA, target, egPoseCompInA) && egPoseOk;
+		egPoseErr = std::max(egPoseErr, maxAbsDiff(egCompPoseRef, egPoseCompInA));
+		S_POSE egPoseCompInB = target;
+		egPoseOk = CTransformation_EG::composePose(pose, egPoseCompInB, egPoseCompInB) && egPoseOk;
+		egPoseErr = std::max(egPoseErr, maxAbsDiff(egCompPoseRef, egPoseCompInB));
+
+		S_POSE egInterpRef;
+		egPoseOk = CTransformation_EG::interpolatePose(pose, target, t, egInterpRef) && egPoseOk;
+		S_POSE egInterpInFrom = pose;
+		egPoseOk = CTransformation_EG::interpolatePose(egInterpInFrom, target, t, egInterpInFrom) && egPoseOk;
+		egPoseErr = std::max(egPoseErr, maxAbsDiff(egInterpRef, egInterpInFrom));
+		S_POSE egInterpInTo = target;
+		egPoseOk = CTransformation_EG::interpolatePose(pose, egInterpInTo, t, egInterpInTo) && egPoseOk;
+		egPoseErr = std::max(egPoseErr, maxAbsDiff(egInterpRef, egInterpInTo));
+
+		maxErr = std::max(maxErr, egPoseErr);
+		egPoseCheck.record(egPoseOk && egPoseErr < 1e-9, i);
+
+		// ---------------- 位姿（OpenCV） ----------------
+		S_POSE cvPoseRef;
+		bool cvPoseOk = CTransformation_CV::invPose(pose, cvPoseRef);
+		S_POSE cvInPlace = pose;
+		cvPoseOk = CTransformation_CV::invPose(cvInPlace, cvInPlace) && cvPoseOk;
+		double cvPoseErr = maxAbsDiff(cvPoseRef, cvInPlace);
+
+		S_POSE cvCompPoseRef;
+		cvPoseOk = CTransformation_CV::composePose(pose, target, cvCompPoseRef) && cvPoseOk;
+		S_POSE cvPoseCompInA = pose;
+		cvPoseOk = CTransformation_CV::composePose(cvPoseCompInA, target, cvPoseCompInA) && cvPoseOk;
+		cvPoseErr = std::max(cvPoseErr, maxAbsDiff(cvCompPoseRef, cvPoseCompInA));
+		S_POSE cvPoseCompInB = target;
+		cvPoseOk = CTransformation_CV::composePose(pose, cvPoseCompInB, cvPoseCompInB) && cvPoseOk;
+		cvPoseErr = std::max(cvPoseErr, maxAbsDiff(cvCompPoseRef, cvPoseCompInB));
+
+		S_POSE cvInterpRef;
+		cvPoseOk = CTransformation_CV::interpolatePose(pose, target, t, cvInterpRef) && cvPoseOk;
+		S_POSE cvInterpInFrom = pose;
+		cvPoseOk = CTransformation_CV::interpolatePose(cvInterpInFrom, target, t, cvInterpInFrom) && cvPoseOk;
+		cvPoseErr = std::max(cvPoseErr, maxAbsDiff(cvInterpRef, cvInterpInFrom));
+		S_POSE cvInterpInTo = target;
+		cvPoseOk = CTransformation_CV::interpolatePose(pose, cvInterpInTo, t, cvInterpInTo) && cvPoseOk;
+		cvPoseErr = std::max(cvPoseErr, maxAbsDiff(cvInterpRef, cvInterpInTo));
+
+		maxErr = std::max(maxErr, cvPoseErr);
+		cvPoseCheck.record(cvPoseOk && cvPoseErr < 1e-9, i);
+	}
+
+	CHECK_LOOP(egHmCheck);
+	CHECK_LOOP(cvHmCheck);
+	CHECK_LOOP(egPoseCheck);
+	CHECK_LOOP(cvPoseCheck);
+
+	info("原地调用与分开写的最大差异", maxErr);
+
+	// 失败语义不变：非法输入 + 原地调用时，输出仍被置为单位阵
+	{
+		Eigen::Matrix4d egBad = Eigen::Matrix4d::Identity();
+		egBad(0, 0) = 2.0;					// 旋转块不再正交
+		CHECK(!CTransformation_EG::invHmMatrix(egBad, egBad));
+		CHECK((egBad - Eigen::Matrix4d::Identity()).cwiseAbs().maxCoeff() == 0.0);
+
+		cv::Mat cvBad = cv::Mat::eye(4, 4, CV_64F);
+		cvBad.at<double>(0, 0) = 2.0;
+		CHECK(!CTransformation_CV::invHmMatrix(cvBad, cvBad));
+		CHECK(cv::norm(cvBad - cv::Mat::eye(4, 4, CV_64F), cv::NORM_INF) == 0.0);
+	}
+}
 static void test_pose_operators()
 {
 	section("S_POSE: 比较与输出算子");
@@ -1380,6 +1526,7 @@ int main()
 	test_inverse();
 	test_compose();
 	test_interpolate();
+	test_in_place_calls();
 
 	std::cout << std::endl << "================ 测试结果 ================" << std::endl;
 	std::cout << "  断言组数: " << g_checked << " 组" << std::endl;
