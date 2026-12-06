@@ -13,3 +13,5 @@ add_test(NAME pose_transform_regression COMMAND TransformationTest)
 set_tests_properties(pose_transform_regression PROPERTIES
 	TIMEOUT 300
 )
+
+transformation_enable_warnings(TransformationTest)

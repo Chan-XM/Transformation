@@ -31,7 +31,8 @@ if(NOT EXISTS "${EIGEN3_INCLUDE_DIR}/Eigen/Dense")
 endif()
 
 add_library(eigen_headers INTERFACE)
-target_include_directories(eigen_headers INTERFACE "${EIGEN3_INCLUDE_DIR}")
+# 标为 SYSTEM：编译器会把依赖头文件当作外部头处理（MSVC 下映射为 /external:I）
+target_include_directories(eigen_headers SYSTEM INTERFACE "${EIGEN3_INCLUDE_DIR}")
 
 # OpenCV：使用预编译包自带的 OpenCVConfig.cmake，其导入目标已按 Debug/Release
 # 分别指向 opencv_world470d.lib / opencv_world470.lib，无需手工区分 d 版本。
@@ -49,6 +50,14 @@ message(STATUS "OpenCV ${OpenCV_VERSION} -> ${OpenCV_DIR}  (arch=${OpenCV_ARCH},
 # ===========================================================================
 # 公共辅助函数
 # ===========================================================================
+# 编译告警：本工程代码在 /W4 下无真实告警。C4819 是 Eigen / OpenCV 头文件的编码提示，
+# 由词法器直接报出、不受 /external 控制，故显式关闭，避免淹没真正的问题
+function(transformation_enable_warnings _target)
+	if(MSVC)
+		target_compile_options(${_target} PRIVATE /W4 /wd4819)
+	endif()
+endfunction()
+
 # 静态库依赖的 dll 不会自动出现在可执行文件目录，这里显式复制，
 # 使 build/bin/<Config> 下的程序可以直接双击运行
 function(transformation_copy_runtime_dlls _target)

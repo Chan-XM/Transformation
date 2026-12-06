@@ -7,3 +7,5 @@ target_link_libraries(TransformationDemo
 )
 
 transformation_copy_runtime_dlls(TransformationDemo)
+
+transformation_enable_warnings(TransformationDemo)

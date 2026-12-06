@@ -22,3 +22,5 @@ target_sources(TransformationCore
 		transformation_eg.h
 		transformation_cv.h
 )
+
+transformation_enable_warnings(TransformationCore)
