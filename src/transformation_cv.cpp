@@ -9,6 +9,7 @@
 *  @license  NON															 *
 *****************************************************************************/
 #include "transformation_cv.h"
+#include <array>
 
 // 本文件与 transformation_eg.cpp 的函数结构一一对应（两份实现互为参照）。
 // 修改其中一侧的行为、签名或校验时，请同步检查另一侧，避免两套实现产生差异。
@@ -107,22 +108,41 @@ bool CTransformation_CV::rotMatrix2RotRadian(const cv::Mat& matrix, const E_ROTA
     //   Tait-Bryan（三轴互不相同）  -> 规范 XYZ
     //   Proper Euler（首尾同轴）    -> 规范 ZXZ
     // 置换矩阵的行列式取 +1（纯旋转），因此共轭不改变旋转角的大小，只需还原符号。
+    const E_ROTATION_SEQUENCE fixedSeq = rotationSequenceFixedForm(rotSeq);
+
     int firstAxis = 0, secondAxis = 1, thirdAxis = 2;
-    rotationSequenceAxes(rotSeq, firstAxis, secondAxis, thirdAxis);
+    rotationSequenceAxes(fixedSeq, firstAxis, secondAxis, thirdAxis);
+    const bool properEuler = (firstAxis == thirdAxis);
 
+    // 规范序列本身就是各自反解族的标准形式，共轭是空操作，直接跳过以省掉两次矩阵乘法
+    //
+    // 陷阱：这里绝不能先写 cv::Mat canonicalMatrix = matrix64; 再在分支里重新赋值。
+    // 那样 canonicalMatrix 会先与调用者的矩阵共用缓冲区，随后
+    // canonicalMatrix = Perm * matrix64 * Perm.t() 的赋值目标又恰好与表达式的操作数同缓冲区，
+    // OpenCV 会就地复用该缓冲做 gemm，于是调用者的输入矩阵被悄悄改写：
+    // 反解出的角度是对的，但入参已变，调用方再与逆运算结果比对必然对不上。
+    // 所以规范矩阵要么直接引用入参（只读），要么由表达式新建，两种写法必须分开。
+    cv::Mat canonicalMatrix;
     cv::Vec3d angleSigns(1.0, 1.0, 1.0);
-    const cv::Mat permutation = buildSequencePermutation(firstAxis, secondAxis, thirdAxis, angleSigns);
-
-    const cv::Mat canonicalMatrix = permutation * matrix64 * permutation.t();
+    if (fixedSeq == E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ || fixedSeq == E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXZ)
+    {
+        canonicalMatrix = matrix64;
+    }
+    else
+    {
+        const S_CONJUGATION& conjugation = sequenceConjugation(fixedSeq);
+        canonicalMatrix = conjugation.Permutation * matrix64 * conjugation.Permutation.t();
+        angleSigns = conjugation.AngleSigns;
+    }
 
     cv::Vec3d canonicalAngles;
-    const bool properEuler = (firstAxis == thirdAxis);
-    const bool ok = properEuler
-        ? canonicalZXZ2Angles(canonicalMatrix, canonicalAngles)
-        : canonicalXYZ2Angles(canonicalMatrix, canonicalAngles);
-    if (!ok)
+    if (properEuler)
     {
-        return false;
+        canonicalZXZ2Angles(canonicalMatrix, canonicalAngles);
+    }
+    else
+    {
+        canonicalXYZ2Angles(canonicalMatrix, canonicalAngles);
     }
 
     rotVec = cv::Vec3d(canonicalAngles[0] * angleSigns[0],
@@ -458,7 +478,7 @@ cv::Mat CTransformation_CV::buildAxisRotationMatrix(int axis, double angle)
     return rotMatrix;
 }
 
-bool CTransformation_CV::canonicalXYZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec)
+void CTransformation_CV::canonicalXYZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec)
 {
     // 规范 Tait-Bryan：R = Rz(theta3) * Ry(theta2) * Rx(theta1)
     const double R11 = matrix64.at<double>(0, 0), R12 = matrix64.at<double>(0, 1);
@@ -490,10 +510,9 @@ bool CTransformation_CV::canonicalXYZ2Angles(const cv::Mat& matrix64, cv::Vec3d&
     }
 
     rotVec = cv::Vec3d(theta1, theta2, theta3);
-    return true;
 }
 
-bool CTransformation_CV::canonicalZXZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec)
+void CTransformation_CV::canonicalZXZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec)
 {
     // 规范 Proper Euler：R = Rz(theta3) * Rx(theta2) * Rz(theta1)
     // 其中 R33 = cos(theta2)，R13 = sin(theta3)sin(theta2)，R23 = -cos(theta3)sin(theta2)，
@@ -528,7 +547,6 @@ bool CTransformation_CV::canonicalZXZ2Angles(const cv::Mat& matrix64, cv::Vec3d&
     }
 
     rotVec = cv::Vec3d(theta1, theta2, theta3);
-    return true;
 }
 
 cv::Mat CTransformation_CV::buildSequencePermutation(int firstAxis, int secondAxis, int thirdAxis, cv::Vec3d& angleSigns)
@@ -699,4 +717,24 @@ bool CTransformation_CV::interpolatePose(const S_POSE& from, const S_POSE& to, d
     hmMatrix.at<double>(2, 3) = (1.0 - t) * from.Z + t * to.Z;
 
     return hmMatrix2Pose(hmMatrix, outPose, rotSeq, angleType);
+}
+
+const CTransformation_CV::S_CONJUGATION& CTransformation_CV::sequenceConjugation(E_ROTATION_SEQUENCE fixedSeq)
+{
+    // 12 种固定角序列的共轭信息只取决于轴顺序，构造一次即可复用：
+    // 首次调用时建表，之后直接查表，省掉每次反解都要做的行列式与列求和
+    static const std::array<S_CONJUGATION, ROTATION_SEQUENCE_COUNT> table = []()
+    {
+        std::array<S_CONJUGATION, ROTATION_SEQUENCE_COUNT> result;
+        for (int i = 0; i < ROTATION_SEQUENCE_COUNT; ++i)
+        {
+            int firstAxis = 0, secondAxis = 1, thirdAxis = 2;
+            rotationSequenceAxes(static_cast<E_ROTATION_SEQUENCE>(i), firstAxis, secondAxis, thirdAxis);
+            result[i].Permutation = buildSequencePermutation(firstAxis, secondAxis, thirdAxis, result[i].AngleSigns);
+        }
+        return result;
+    }();
+
+    const int index = static_cast<int>(rotationSequenceFixedForm(fixedSeq));
+    return table[index];
 }

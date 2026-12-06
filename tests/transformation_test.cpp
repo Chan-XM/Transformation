@@ -444,6 +444,48 @@ static void test_cv_gimbal_lock()
 	}
 }
 
+// 回归：反解不得改写调用者的输入矩阵。
+// 曾经的实现先让规范矩阵与入参共用缓冲区，再对同一缓冲区做共轭乘法，
+// OpenCV 就地复用该缓冲，导致角度解对了、但入参被悄悄改写成规范形式，
+// 调用方拿它和重建矩阵比对必然失败（且只有非规范序列触发）。
+static void test_cv_inverse_keeps_input()
+{
+	section("CV: 反解不改写入参矩阵");
+
+	const E_ROTATION_SEQUENCE rotSeqs[] = {
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ,     // 规范 Tait-Bryan：不共轭
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXZ,     // 规范 Proper Euler：不共轭
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX,     // 非规范 Tait-Bryan：走共轭
+		E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYZ,     // 非规范 Proper Euler：走共轭
+		E_ROTATION_SEQUENCE::E_SEQ_EULER_XYZ,   // 欧拉角序列：先换算成等价固定角
+	};
+
+	double maxErr = 0.0;
+	for (int s = 0; s < 5; ++s)
+	{
+		const cv::Mat rotMat = CTransformation_CV::rotDegree2Matrix(30.0, 40.0, 50.0, rotSeqs[s]);
+		const cv::Mat before = rotMat.clone();
+
+		cv::Vec3d angles;
+		CHECK(CTransformation_CV::rotMatrix2RotDegree(rotMat, rotSeqs[s], angles));
+		maxErr = std::max(maxErr, cv::norm(rotMat - before));
+
+		const cv::Mat rebuild = CTransformation_CV::rotDegree2Matrix(angles[0], angles[1], angles[2], rotSeqs[s]);
+		CHECK(cv::norm(rebuild - before) < 1e-12);
+
+		// CV_32F 入参走的是转换路径（内部新建 CV_64F），同样不允许被改写
+		cv::Mat rotMat32;
+		rotMat.convertTo(rotMat32, CV_32F);
+		const cv::Mat before32 = rotMat32.clone();
+
+		CHECK(CTransformation_CV::rotMatrix2RotDegree(rotMat32, rotSeqs[s], angles));
+		maxErr = std::max(maxErr, cv::norm(rotMat32 - before32));
+	}
+
+	info("反解前后入参最大差异", maxErr);
+	CHECK(maxErr == 0.0);
+}
+
 static void test_cv_pose_roundtrip()
 {
 	section("CV: 位姿 -> 齐次矩阵 -> 位姿");
@@ -1323,6 +1365,7 @@ int main()
 
 	test_cv_euler_roundtrip();
 	test_cv_gimbal_lock();
+	test_cv_inverse_keeps_input();
 	test_cv_pose_roundtrip();
 	test_cv_rodrigues_input_types();
 	test_cv_rodrigues_roundtrip();

@@ -75,10 +75,10 @@ public:
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// 旋转向量 (k1, k2, k3)（弧度）-> 旋转矩阵（Rodrigues）
-	static Eigen::Matrix3d rotRadian2Matrix_Rodrigues(const double k1, const double k2, const double k3);
+	static Eigen::Matrix3d rotRadian2Matrix_Rodrigues(double k1, double k2, double k3);
 
 	/// 旋转向量 (k1, k2, k3)（度）-> 旋转矩阵（Rodrigues）
-	static Eigen::Matrix3d rotDegree2Matrix_Rodrigues(const double k1, const double k2, const double k3);
+	static Eigen::Matrix3d rotDegree2Matrix_Rodrigues(double k1, double k2, double k3);
 
 	/// 旋转矩阵 -> 旋转向量（弧度，Rodrigues）；失败时静默返回零向量
 	static Eigen::Vector3d rotMatrix2RotRadian_Rodrigues(const Eigen::Matrix3d& rotMat);
@@ -93,7 +93,7 @@ public:
 	static bool rotMatrix2RotDegree_Rodrigues(const Eigen::Matrix3d& rotMat, Eigen::Vector3d& rotVec);
 
 	/// 位姿 -> 齐次矩阵，旋转部分用 Rodrigues 实现
-	static Eigen::Matrix4d pose2HmMatrix_Rodrigues(const double x, const double y, const double z, const double k1, const double k2, const double k3, const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
+	static Eigen::Matrix4d pose2HmMatrix_Rodrigues(const double x, const double y, const double z, double k1, double k2, double k3, const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// 位姿 -> 齐次矩阵，旋转部分用 Rodrigues 实现
 	static Eigen::Matrix4d pose2HmMatrix_Rodrigues(const S_POSE& pose, const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
@@ -141,12 +141,23 @@ private:
 	static Eigen::Matrix3d buildAxisRotationMatrix(int axis, double angle);
 
 	/// 规范序列 XYZ 的反解：R = Rz(theta3) * Ry(theta2) * Rx(theta1)
-	static bool canonicalXYZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec);
+	static void canonicalXYZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec);
 
 	/// 规范序列 ZXZ 的反解：R = Rz(theta3) * Rx(theta2) * Rz(theta1)
-	static bool canonicalZXZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec);
+	static void canonicalZXZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec);
+
+	/// 把某个固定角序列共轭到规范序列所需的置换矩阵与角度符号
+	struct S_CONJUGATION
+	{
+		Eigen::Matrix3d Permutation;
+		Eigen::Vector3d AngleSigns;
+	};
+
+	/// 取某个固定角序列的共轭信息（12 项静态表，首次调用时构造，之后直接查表）
+	static const S_CONJUGATION& sequenceConjugation(E_ROTATION_SEQUENCE fixedSeq);
 
 	/// 构造把指定轴顺序共轭到规范序列的带符号置换矩阵（行列式为 +1），并给出三个角度的符号
+	/// 仅在建立 sequenceConjugation() 的静态表时使用
 	static Eigen::Matrix3d buildSequencePermutation(int firstAxis, int secondAxis, int thirdAxis, Eigen::Vector3d& angleSigns);
 };
 

@@ -80,6 +80,20 @@ enum class E_ROTATION_SEQUENCE
 /// 每类（固定角 / 欧拉角）包含的序列个数
 constexpr int ROTATION_SEQUENCE_COUNT = 12;
 
+// 下面的辅助函数依赖「固定角块在 0..11、欧拉角块紧邻其后、两块顺序一一对应」这一布局，
+// 用 static_assert 把它钉住，避免将来调整枚举顺序时这些辅助静默失效
+static_assert(static_cast<int>(E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ) == 0,
+	"固定角序列必须从 0 开始");
+static_assert(static_cast<int>(E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYZ) == ROTATION_SEQUENCE_COUNT - 1,
+	"固定角序列必须连续占据前 ROTATION_SEQUENCE_COUNT 个取值");
+static_assert(static_cast<int>(E_ROTATION_SEQUENCE::E_SEQ_EULER_XYZ) == ROTATION_SEQUENCE_COUNT,
+	"欧拉角序列必须紧接在固定角序列之后");
+static_assert(static_cast<int>(E_ROTATION_SEQUENCE::E_SEQ_EULER_ZYZ) == 2 * ROTATION_SEQUENCE_COUNT - 1,
+	"欧拉角序列必须以第 2 * ROTATION_SEQUENCE_COUNT 个取值结束");
+static_assert(static_cast<int>(E_ROTATION_SEQUENCE::E_SEQ_EULER_ZYX)
+		- static_cast<int>(E_ROTATION_SEQUENCE::E_SEQ_FIX_ZYX) == ROTATION_SEQUENCE_COUNT,
+	"两个块的顺序必须一一对应：同名序列的取值相差 ROTATION_SEQUENCE_COUNT");
+
 /// <summary>
 /// 是否为欧拉角（内旋）序列
 /// </summary>

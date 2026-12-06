@@ -80,10 +80,10 @@ public:
 		const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// 旋转向量 (k1, k2, k3)（弧度）-> 旋转矩阵（Rodrigues）
-	static cv::Mat rotRadian2Matrix_Rodrigues(const double k1, const double k2, const double k3);
+	static cv::Mat rotRadian2Matrix_Rodrigues(double k1, double k2, double k3);
 
 	/// 旋转向量 (k1, k2, k3)（度）-> 旋转矩阵（Rodrigues）
-	static cv::Mat rotDegree2Matrix_Rodrigues(const double k1, const double k2, const double k3);
+	static cv::Mat rotDegree2Matrix_Rodrigues(double k1, double k2, double k3);
 
 	/// 旋转矩阵 -> 旋转向量（弧度，Rodrigues）；失败时静默返回零向量
 	static cv::Vec3d rotMatrix2RotRadian_Rodrigues(const cv::Mat& rotMat);
@@ -98,7 +98,7 @@ public:
 	static bool rotMatrix2RotDegree_Rodrigues(const cv::Mat& rotMat, cv::Vec3d& rotVec);
 
 	/// 位姿 -> 齐次矩阵，旋转部分用 Rodrigues 实现
-	static cv::Mat pose2HmMatrix_Rodrigues(const double x, const double y, const double z, const double k1, const double k2, const double k3, const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
+	static cv::Mat pose2HmMatrix_Rodrigues(const double x, const double y, const double z, double k1, double k2, double k3, const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
 
 	/// 位姿 -> 齐次矩阵，旋转部分用 Rodrigues 实现
 	static cv::Mat pose2HmMatrix_Rodrigues(const S_POSE& pose, const E_ANGLE_TYPE& angleType = E_ANGLE_TYPE::E_TYPE_DEGREE);
@@ -152,12 +152,23 @@ private:
 	static cv::Mat buildAxisRotationMatrix(int axis, double angle);
 
 	/// 规范序列 XYZ 的反解：R = Rz(theta3) * Ry(theta2) * Rx(theta1)
-	static bool canonicalXYZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec);
+	static void canonicalXYZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec);
 
 	/// 规范序列 ZXZ 的反解：R = Rz(theta3) * Rx(theta2) * Rz(theta1)
-	static bool canonicalZXZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec);
+	static void canonicalZXZ2Angles(const cv::Mat& matrix64, cv::Vec3d& rotVec);
+
+	/// 把某个固定角序列共轭到规范序列所需的置换矩阵与角度符号
+	struct S_CONJUGATION
+	{
+		cv::Mat Permutation;
+		cv::Vec3d AngleSigns;
+	};
+
+	/// 取某个固定角序列的共轭信息（12 项静态表，首次调用时构造，之后直接查表）
+	static const S_CONJUGATION& sequenceConjugation(E_ROTATION_SEQUENCE fixedSeq);
 
 	/// 构造把指定轴顺序共轭到规范序列的带符号置换矩阵（行列式为 +1），并给出三个角度的符号
+	/// 仅在建立 sequenceConjugation() 的静态表时使用
 	static cv::Mat buildSequencePermutation(int firstAxis, int secondAxis, int thirdAxis, cv::Vec3d& angleSigns);
 
 	/// 近 pi 时固定旋转向量的轴向符号（与 Eigen 侧一致：绝对值最大的分量为正）

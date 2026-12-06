@@ -11,6 +11,7 @@
 
 #include "transformation_eg.h"
 #include <algorithm>
+#include <array>
 
 // 本文件与 transformation_cv.cpp 的函数结构一一对应（两份实现互为参照）。
 // 修改其中一侧的行为、签名或校验时，请同步检查另一侧，避免两套实现产生差异。
@@ -105,22 +106,30 @@ bool CTransformation_EG::rotMatrix2RotRadian(const Eigen::Matrix3d& matrix, cons
 	//   Proper Euler（首尾同轴）    -> 规范 ZXZ
 	// 置换矩阵的行列式取 +1（纯旋转），因此共轭不改变旋转角的大小，只需还原符号。
 	// 共轭后万向锁的位置也随之落在规范序列的判断上，无需为每种序列单独处理。
+	const E_ROTATION_SEQUENCE fixedSeq = rotationSequenceFixedForm(rotSeq);
+
 	int firstAxis = 0, secondAxis = 1, thirdAxis = 2;
-	rotationSequenceAxes(rotSeq, firstAxis, secondAxis, thirdAxis);
+	rotationSequenceAxes(fixedSeq, firstAxis, secondAxis, thirdAxis);
+	const bool properEuler = (firstAxis == thirdAxis);
 
+	// 规范序列本身就是各自反解族的标准形式，共轭是空操作，直接跳过以省掉两次矩阵乘法
+	Eigen::Matrix3d canonicalMatrix = matrix;
 	Eigen::Vector3d angleSigns = Eigen::Vector3d::Ones();
-	const Eigen::Matrix3d permutation = buildSequencePermutation(firstAxis, secondAxis, thirdAxis, angleSigns);
-
-	const Eigen::Matrix3d canonicalMatrix = permutation * matrix * permutation.transpose();
+	if (fixedSeq != E_ROTATION_SEQUENCE::E_SEQ_FIX_XYZ && fixedSeq != E_ROTATION_SEQUENCE::E_SEQ_FIX_ZXZ)
+	{
+		const S_CONJUGATION& conjugation = sequenceConjugation(fixedSeq);
+		canonicalMatrix = conjugation.Permutation * matrix * conjugation.Permutation.transpose();
+		angleSigns = conjugation.AngleSigns;
+	}
 
 	Eigen::Vector3d canonicalAngles = Eigen::Vector3d::Zero();
-	const bool properEuler = (firstAxis == thirdAxis);
-	const bool ok = properEuler
-		? canonicalZXZ2Angles(canonicalMatrix, canonicalAngles)
-		: canonicalXYZ2Angles(canonicalMatrix, canonicalAngles);
-	if (!ok)
+	if (properEuler)
 	{
-		return false;
+		canonicalZXZ2Angles(canonicalMatrix, canonicalAngles);
+	}
+	else
+	{
+		canonicalXYZ2Angles(canonicalMatrix, canonicalAngles);
 	}
 
 	rotVec = Eigen::Vector3d(canonicalAngles[0] * angleSigns[0],
@@ -433,7 +442,7 @@ Eigen::Matrix3d CTransformation_EG::buildAxisRotationMatrix(int axis, double ang
 	return rotMatrix;
 }
 
-bool CTransformation_EG::canonicalXYZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec)
+void CTransformation_EG::canonicalXYZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec)
 {
 	// 规范 Tait-Bryan：R = Rz(theta3) * Ry(theta2) * Rx(theta1)
 	const double R11 = matrix(0, 0), R12 = matrix(0, 1);
@@ -465,10 +474,9 @@ bool CTransformation_EG::canonicalXYZ2Angles(const Eigen::Matrix3d& matrix, Eige
 	}
 
 	rotVec = Eigen::Vector3d(theta1, theta2, theta3);
-	return true;
 }
 
-bool CTransformation_EG::canonicalZXZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec)
+void CTransformation_EG::canonicalZXZ2Angles(const Eigen::Matrix3d& matrix, Eigen::Vector3d& rotVec)
 {
 	// 规范 Proper Euler：R = Rz(theta3) * Rx(theta2) * Rz(theta1)
 	// 其中 R33 = cos(theta2)，R13 = sin(theta3)sin(theta2)，R23 = -cos(theta3)sin(theta2)，
@@ -503,7 +511,6 @@ bool CTransformation_EG::canonicalZXZ2Angles(const Eigen::Matrix3d& matrix, Eige
 	}
 
 	rotVec = Eigen::Vector3d(theta1, theta2, theta3);
-	return true;
 }
 
 Eigen::Matrix3d CTransformation_EG::buildSequencePermutation(int firstAxis, int secondAxis, int thirdAxis, Eigen::Vector3d& angleSigns)
@@ -636,4 +643,24 @@ bool CTransformation_EG::interpolatePose(const S_POSE& from, const S_POSE& to, d
 	hmMatrix.block<3, 1>(0, 3) = position;
 
 	return hmMatrix2Pose(hmMatrix, outPose, rotSeq, angleType);
+}
+
+const CTransformation_EG::S_CONJUGATION& CTransformation_EG::sequenceConjugation(E_ROTATION_SEQUENCE fixedSeq)
+{
+	// 12 种固定角序列的共轭信息只取决于轴顺序，构造一次即可复用：
+	// 首次调用时建表，之后直接查表，省掉每次反解都要做的行列式与列求和
+	static const std::array<S_CONJUGATION, ROTATION_SEQUENCE_COUNT> table = []()
+	{
+		std::array<S_CONJUGATION, ROTATION_SEQUENCE_COUNT> result;
+		for (int i = 0; i < ROTATION_SEQUENCE_COUNT; ++i)
+		{
+			int firstAxis = 0, secondAxis = 1, thirdAxis = 2;
+			rotationSequenceAxes(static_cast<E_ROTATION_SEQUENCE>(i), firstAxis, secondAxis, thirdAxis);
+			result[i].Permutation = buildSequencePermutation(firstAxis, secondAxis, thirdAxis, result[i].AngleSigns);
+		}
+		return result;
+	}();
+
+	const int index = static_cast<int>(rotationSequenceFixedForm(fixedSeq));
+	return table[index];
 }
